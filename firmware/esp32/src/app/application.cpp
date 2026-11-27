@@ -2,7 +2,6 @@
 
 #include <esp_system.h>
 #include <Arduino.h>
-#include "../macro_keys.h"
 
 #include "application_commands.h"
 #include "hardware_requests.h"
@@ -180,7 +179,6 @@ void initHardware(){
 
   Services::begin(SettingsFlow::settings());
   InputService::begin();
-  MacroKeys::begin();
   HardwareRequests::requestBacklight(SystemStateStore::current().lighting.backlightEnabled, CommandSource::SYSTEM);
   HardwareRequests::executePending();
 
@@ -745,9 +743,6 @@ void runNavMonitorTask(FrameContext &context){
 
 void runInputTask(FrameContext &context){
   (void)context;
-  // Process macro keys (TTP229-BSF touch controller)
-  MacroKeys::update();
-  
   // Process existing encoder input
   EventType inputEvent=InputService::readEvent();
   if(inputEvent!=EVENT_NONE){
