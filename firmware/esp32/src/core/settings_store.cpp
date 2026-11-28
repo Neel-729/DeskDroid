@@ -1,5 +1,6 @@
 #include "settings_store.h"
 
+#include "../app/application_commands.h"
 #include <Preferences.h>
 
 namespace {
@@ -38,6 +39,15 @@ void saveDeviceSettings(const DeviceSettings &settings){
   prefs.putUChar("lonm", settings.lightsOnMinute);
   prefs.putUChar("loffh", settings.lightsOffHour);
   prefs.putUChar("loffm", settings.lightsOffMinute);
+}
+
+void load(DeviceSettings &settings) {
+  loadDeviceSettings(settings);
+  AppCommands::applySettings(settings, false);
+}
+
+void save(const DeviceSettings &settings) {
+  AppCommands::saveSettings(settings);
 }
 
 void loadReminders(ReminderRecord reminders[], uint8_t count){

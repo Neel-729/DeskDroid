@@ -7,10 +7,12 @@
 #include "parser.h"
 #include "synchronization_manager.h"
 #include "uart_monitor.h"
+#include "../core/events.h"
 #include "../core/fault_tracker.h"
 #include "../core/logging.h"
 #include "../core/system_state.h"
 
+#include <WiFi.h>
 #include <string.h>
 
 namespace {
@@ -69,6 +71,7 @@ uint32_t ledTxCount = 0;
 uint32_t ledAckCount = 0;
 uint32_t ledRetryCountTotal = 0;
 uint32_t ledDuplicateIgnoredCount = 0;
+bool lastWifiConnected = false;
 
 bool sameColor(const RGBColor &left, const RGBColor &right){
   return left.r == right.r && left.g == right.g && left.b == right.b;
@@ -731,6 +734,16 @@ void update() {
   const unsigned long now = millis();
   receive(now);
   supervise(now);
+  
+  const bool connected = WiFi.status() == WL_CONNECTED;
+  const int32_t rssi = connected ? WiFi.RSSI() : 0;
+  if(connected == lastWifiConnected && SystemStateStore::current().connectivity.rssi == rssi) return;
+
+  lastWifiConnected = connected;
+  SystemStateStore::setWifiConnected(connected, rssi);
+  if(connected){
+    enqueueEvent(EVENT_WIFI_CONNECTED, EventSource::SYSTEM);
+  }
 }
 
 bool isLinked() {

@@ -25,6 +25,8 @@ struct ReminderRecord {
 
 namespace SettingsStore {
 void begin();
+void load(DeviceSettings &settings);
+void save(const DeviceSettings &settings);
 void loadDeviceSettings(DeviceSettings &settings);
 void saveDeviceSettings(const DeviceSettings &settings);
 void loadReminders(ReminderRecord reminders[], uint8_t count);
