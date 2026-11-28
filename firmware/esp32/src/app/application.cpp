@@ -14,7 +14,7 @@
 #include "../core/events.h"
 #include "../core/fault_tracker.h"
 #include "../core/logging.h"
-#include "../core/persistent_storage.h"
+#include "../core/settings_store.h"
 #include "../core/scheduler.h"
 #include "../core/settings_store.h"
 #include "../core/system_state.h"
@@ -155,9 +155,8 @@ void initHardware(){
   IdleManager::setIdleTimeout((IdleManager::IdleTimeout)SettingsFlow::settings().idleTimeoutSeconds);
   
   // Initialize persistent storage and restore relay states
-  PersistentStorage::begin();
   bool savedRelayStates[SystemState::RelayCount] = {};
-  if(PersistentStorage::loadRelayStates(savedRelayStates, SystemState::RelayCount)){
+  if(SettingsStore::loadRelayStates(savedRelayStates, SystemState::RelayCount)){
     LOG_INFO(LogTag::SYSTEM, "[PERSIST] Restoring relay states from NVS");
     SystemStateStore::restoreRelayStates(savedRelayStates, SystemState::RelayCount);
   } else {

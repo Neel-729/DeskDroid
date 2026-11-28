@@ -4,7 +4,7 @@
 
 #include "../core/events.h"
 #include "../core/logging.h"
-#include "../core/persistent_storage.h"
+#include "../core/settings_store.h"
 #include "../core/settings_store.h"
 #include "../core/time_service.h"
 #include "../features/reminders.h"
@@ -94,7 +94,7 @@ bool setRelay(uint8_t relayNumber, bool enabled){
   // Only persist if state actually changed
   if(changed){
     LOG_INFO(LogTag::SYSTEM, "[PERSIST] Relay %d changed to %s", relayNumber, enabled ? "ON" : "OFF");
-    PersistentStorage::saveRelayStates(relayStatesAfter, SystemState::RelayCount);
+    SettingsStore::saveRelayStates(relayStatesAfter, SystemState::RelayCount);
   }
   
   return true;

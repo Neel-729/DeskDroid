@@ -9,7 +9,7 @@ Preferences prefs;
 namespace SettingsStore {
 
 void begin(){
-  prefs.begin("desk", false);
+  prefs.begin("DeskDroid", false);
 }
 
 void loadDeviceSettings(DeviceSettings &settings){
@@ -18,10 +18,10 @@ void loadDeviceSettings(DeviceSettings &settings){
   settings.format24 = prefs.getBool("24h", true);
   settings.brightness = prefs.getUChar("bright", 1);
   settings.autoLights = prefs.getBool("autol", true);
-  settings.lightsOnHour = prefs.getUChar("lonh", 7);
-  settings.lightsOnMinute = prefs.getUChar("lonm", 0);
+  settings.lightsOnHour = prefs.getUChar("lonh", 5);
+  settings.lightsOnMinute = prefs.getUChar("lonm", 30);
   settings.lightsOffHour = prefs.getUChar("loffh", 22);
-  settings.lightsOffMinute = prefs.getUChar("loffm", 0);
+  settings.lightsOffMinute = prefs.getUChar("loffm", 30);
   settings.ledBrightness = prefs.getUChar("ledb", 6);
   settings.idlePreset = prefs.getUChar("ledmode", 1);
 }
@@ -61,6 +61,53 @@ void saveReminders(const ReminderRecord reminders[], uint8_t count){
     prefs.putUChar(key, reminders[i].minute);
     snprintf(key,sizeof(key),"r%da",i);
     prefs.putBool(key, reminders[i].active);
+  }
+}
+
+bool loadRelayStates(bool* states, uint8_t count) {
+  if (!states || count == 0 || count > 8) {
+    return false;
+  }
+
+  // Check if the relay key exists
+  if (!prefs.isKey("relays")) {
+    return false;
+  }
+
+  try {
+    // Read the packed relay state (stored as a single byte)
+    uint8_t packed = prefs.getUChar("relays", 0);
+    
+    for (uint8_t i = 0; i < count; i++) {
+      states[i] = (packed >> i) & 0x01;
+    }
+    
+    return true;
+  } catch (...) {
+    return false;
+  }
+}
+
+bool saveRelayStates(const bool* states, uint8_t count) {
+  if (!states || count == 0 || count > 8) {
+    return false;
+  }
+
+  try {
+    // Pack relay states into a single byte
+    uint8_t packed = 0;
+    for (uint8_t i = 0; i < count; i++) {
+      if (states[i]) {
+        packed |= (1 << i);
+      }
+    }
+
+    // Write to persistent storage
+    prefs.putUChar("relays", packed);
+
+    return true;
+  } catch (...) {
+    return false;
   }
 }
 

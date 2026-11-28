@@ -29,4 +29,6 @@ void loadDeviceSettings(DeviceSettings &settings);
 void saveDeviceSettings(const DeviceSettings &settings);
 void loadReminders(ReminderRecord reminders[], uint8_t count);
 void saveReminders(const ReminderRecord reminders[], uint8_t count);
+bool loadRelayStates(bool* states, uint8_t count);
+bool saveRelayStates(const bool* states, uint8_t count);
 }
