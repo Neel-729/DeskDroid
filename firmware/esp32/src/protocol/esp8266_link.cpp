@@ -45,6 +45,7 @@ const char* lastSyncReason = "";
 uint8_t malformedBurstCount = 0;
 uint32_t malformedBurstStartMs = 0;
 char lastLedErrReason[32] = "";
+bool lastConnected = false;
 
 struct LedWireState {
   bool power = false;
@@ -727,6 +728,8 @@ void begin() {
   resetAssembler();
   resetMalformedBurst();
   transitionTo(Esp8266ConnectionState::Connecting);
+  lastConnected = isRunning();
+  SystemStateStore::setEsp8266Connected(lastConnected);
   refreshDiagnostics();
 }
 
@@ -737,13 +740,23 @@ void update() {
   
   const bool connected = WiFi.status() == WL_CONNECTED;
   const int32_t rssi = connected ? WiFi.RSSI() : 0;
-  if(connected == lastWifiConnected && SystemStateStore::current().connectivity.rssi == rssi) return;
-
-  lastWifiConnected = connected;
-  SystemStateStore::setWifiConnected(connected, rssi);
-  if(connected){
-    enqueueEvent(EVENT_WIFI_CONNECTED, EventSource::SYSTEM);
+  if(connected != lastWifiConnected || SystemStateStore::current().connectivity.rssi != rssi){
+    lastWifiConnected = connected;
+    SystemStateStore::setWifiConnected(connected, rssi);
+    if(connected){
+      enqueueEvent(EVENT_WIFI_CONNECTED, EventSource::SYSTEM);
+    }
   }
+
+  const bool nowConnected = isRunning();
+  if(nowConnected == lastConnected) return;
+
+  lastConnected = nowConnected;
+  SystemStateStore::setEsp8266Connected(nowConnected);
+  enqueueEvent(
+    nowConnected ? EVENT_PROTOCOL_CONNECTED : EVENT_PROTOCOL_DISCONNECTED,
+    EventSource::SYSTEM
+  );
 }
 
 bool isLinked() {
@@ -788,6 +801,18 @@ const char* ledStatusName(LedApplyStatus status){
     case LedApplyStatus::Error: return "ERROR";
   }
   return "UNKNOWN";
+}
+
+void handleStateChange(const AppEvent &event){
+  if(event.type != EVENT_STATE_CHANGED) return;
+  const uint16_t mask = event.payload.state.changeMask;
+  const uint16_t protocolMask = static_cast<uint16_t>(StateChange::Protocol);
+  if((mask & protocolMask) == 0) return;
+  if((mask & protocolMask) != 0 &&
+     SystemStateStore::current().protocol.lastSyncRevision == SystemStateStore::revision()){
+    return;
+  }
+  requestFullSync();
 }
 
 }  // namespace Esp8266Link

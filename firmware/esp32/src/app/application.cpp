@@ -28,7 +28,6 @@
 #include "../protocol/uart_monitor.h"
 #include "../drivers/buzzer_driver.h"
 #include "../features/lighting.h"
-#include "../services/protocol_service.h"
 
 #include "../ui/screens.h"
 #include "../include/version.h"
@@ -176,7 +175,7 @@ void initHardware(){
     TimeService::adjust(DateTime(F(__DATE__), F(__TIME__)));
   }
 
-  ProtocolService::begin();
+  Esp8266Link::begin();
   InputService::begin();
   HardwareRequests::requestBacklight(SystemStateStore::current().lighting.backlightEnabled, CommandSource::SYSTEM);
   HardwareRequests::executePending();
@@ -614,7 +613,7 @@ bool processEvents(unsigned long now){
   AppEvent event;
   while(dequeueEvent(event)){
     processed = true;
-    ProtocolService::handleEvent(event);
+    Esp8266Link::handleStateChange(event);
     TimerFeature::handleEvent(event, now);
     LightingFeature::handleEvent(event);
     handleEvent(event, now);
@@ -703,7 +702,7 @@ void runBuzzerTask(FrameContext &context){
 
 void runEsp8266LinkTask(FrameContext &context){
   (void)context.nowMs;
-  ProtocolService::update();
+  Esp8266Link::update();
 }
 
 void runHardwareRequestTask(FrameContext &context){
