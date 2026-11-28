@@ -6,7 +6,7 @@
 #include "../core/system_state.h"
 #include "../core/time_service.h"
 #include "../features/clock.h"
-#include "../services/lighting_service.h"
+#include "../features/lighting.h"
 #include "../utils/date_utils.h"
 
 namespace {
@@ -79,7 +79,7 @@ void adjustScheduleTime(int step, uint8_t &hour, uint8_t &minute) {
     minute = static_cast<uint8_t>(m);
   }
   AppCommands::applySettings(deviceSettings);
-  LightingService::refreshSchedule(deviceSettings);
+  LightingFeature::refreshSchedule(deviceSettings);
 }
 
 void adjustTimeValue(int step) {
@@ -205,7 +205,7 @@ void adjustValue(int step) {
   switch (settingsIndex) {
     case 0:
       adjustToggleSetting(deviceSettings.brightness);
-      LightingService::refreshSchedule(deviceSettings);
+      LightingFeature::refreshSchedule(deviceSettings);
       break;
     case 1:
       adjustLedMode(step);
@@ -218,7 +218,7 @@ void adjustValue(int step) {
       break;
     case 4:
       adjustToggleSetting(deviceSettings.autoLights);
-      LightingService::refreshSchedule(deviceSettings);
+      LightingFeature::refreshSchedule(deviceSettings);
       break;
     case 5:
       adjustScheduleTime(step, deviceSettings.lightsOnHour, deviceSettings.lightsOnMinute);
@@ -282,7 +282,7 @@ void commitEdit(unsigned long now) {
   }
 
   save();
-  LightingService::refreshSchedule(deviceSettings);
+  LightingFeature::refreshSchedule(deviceSettings);
   resetEditModes();
   AppNavigation::enter(STATE_SETTINGS_MENU);
 }

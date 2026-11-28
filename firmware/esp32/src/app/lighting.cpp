@@ -1,8 +1,6 @@
-#include "lighting_service.h"
-
-#include "../app/hardware_requests.h"
-#include "../core/system_state.h"
+#include "lighting.h"
 #include "../core/time_service.h"
+#include "../core/system_state.h"
 
 namespace {
 
@@ -20,26 +18,10 @@ bool isWithinLightSchedule(const DeviceSettings &settings, const DateTime &now){
   return current >= start || current < end;
 }
 
-}  // namespace
+} // anonymous namespace
 
-namespace LightingService {
-
-void begin(const DeviceSettings &settings){
-  refreshSchedule(settings);
-}
-
-void refreshSchedule(const DeviceSettings &settings){
+void refreshLighting(const DeviceSettings &settings){
   const bool scheduleAllowsOutput = !settings.autoLights || isWithinLightSchedule(settings, TimeService::now());
   SystemStateStore::setLightingScheduleAllowed(scheduleAllowsOutput);
   SystemStateStore::setBacklightEnabled(settings.brightness && scheduleAllowsOutput);
 }
-
-void handleEvent(const AppEvent &event){
-  if(event.type != EVENT_STATE_CHANGED) return;
-  if((event.payload.state.changeMask & static_cast<uint16_t>(StateChange::Lighting)) == 0) return;
-
-  const LightingState &lighting = SystemStateStore::current().lighting;
-  HardwareRequests::requestBacklight(lighting.backlightEnabled, CommandSource::LIGHTING);
-}
-
-}  // namespace LightingService

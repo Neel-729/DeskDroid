@@ -15,6 +15,12 @@ uint8_t adjustedFieldValue(uint8_t value, int step, uint8_t maxValue){
 
 namespace TimerFeature {
 
+void handleEvent(const AppEvent &event, uint32_t nowMs){
+  if(event.type == EVENT_TIMER_DONE){
+    SystemStateStore::enterTimerComplete(nowMs);
+  }
+}
+
 void begin(){
   const TimerState &timer = SystemStateStore::current().timer;
   SystemStateStore::setTimerClockFields(timer.hours, timer.minutes, timer.seconds);

@@ -26,10 +26,10 @@
 #include "../features/timer.h"
 #include "../protocol/esp8266_link.h"
 #include "../protocol/uart_monitor.h"
-#include "../services/audio_service.h"
-#include "../services/lighting_service.h"
+#include "../drivers/buzzer_driver.h"
+#include "../features/lighting.h"
 #include "../services/services.h"
-#include "../services/timer_service.h"
+
 #include "../ui/screens.h"
 #include "../include/version.h"
 
@@ -116,7 +116,7 @@ bool bootAnimation(unsigned long now){
 
   if(stage==0){
     UiScreens::renderBootTitle(FIRMWARE_VERSION);
-    AudioService::beep(50);
+    BuzzerDriver::beep(50);
     HardwareRequests::executePending();
     lastStep=now;
     stage=1;
@@ -126,8 +126,8 @@ bool bootAnimation(unsigned long now){
     if(now-lastStep>150){
       UiScreens::renderBootScreen(FIRMWARE_VERSION, frames[stage-1]);
       lastStep=now;
-      if(stage==6) AudioService::beep(50);
-      if(stage==8) AudioService::beep(50);
+      if(stage==6) BuzzerDriver::beep(50);
+      if(stage==8) BuzzerDriver::beep(50);
       HardwareRequests::executePending();
       stage++;
     }
@@ -259,7 +259,7 @@ void checkReminders(){
 void updateReminderAlarm(unsigned long now){
   if(AppNavigation::current()!=STATE_REMINDER_ALARM) return;
   if(RemindersFeature::updateAlarm(now)){
-    AudioService::beep(80);
+    BuzzerDriver::beep(80);
   }
 }
 
@@ -322,7 +322,7 @@ void handleEvent(const AppEvent &event, unsigned long now){
   if(ev == EVENT_LONG_PRESS){
     LOG_INFO(LogTag::APP, "[NAV] Long press home triggered");
     AppNavigation::goHome();
-    AudioService::beep(200);  // Distinct beep for long press home
+    BuzzerDriver::beep(200);  // Distinct beep for long press home
     return;
   }
 
@@ -334,14 +334,14 @@ void handleEvent(const AppEvent &event, unsigned long now){
       case STATE_REMINDER_LIST:
         RemindersFeature::rotateSelected(step);
         AppNavigation::markChanged();
-        AudioService::beep(20);
+        BuzzerDriver::beep(20);
         break;
 
       case STATE_REMINDER_EDIT:
         RemindersFeature::adjustSelected(step);
         RemindersFeature::save();
         AppNavigation::markChanged();
-        AudioService::beep(20);
+        BuzzerDriver::beep(20);
         break;
 
       case STATE_TIMER_EDIT:
@@ -362,14 +362,14 @@ void handleEvent(const AppEvent &event, unsigned long now){
         // === REMOVED QUICK PAUSED EDIT: Paused state now does normal screen navigation
         // Rotate between main screens regardless of timer state (IDLE/RUNNING/PAUSED)
         AppNavigation::rotateMainState(step);
-        AudioService::beep(20);
+        BuzzerDriver::beep(20);
         break;
 
       case STATE_STOPWATCH:
       case STATE_REMINDER_HOME:
       case STATE_SETTINGS_HOME:
         AppNavigation::rotateMainState(step);
-        AudioService::beep(20);
+        BuzzerDriver::beep(20);
         break;
 
       default:
@@ -461,7 +461,7 @@ void handleEvent(const AppEvent &event, unsigned long now){
         break;
     }
 
-    AudioService::beep(40);
+    BuzzerDriver::beep(40);
   }
 
   if(ev==EVENT_DOUBLE_CLICK){
@@ -473,7 +473,7 @@ void handleEvent(const AppEvent &event, unsigned long now){
 
       case STATE_REMINDER_LIST:
         AppNavigation::enter(STATE_REMINDER_HOME);
-        AudioService::beep(80);
+        BuzzerDriver::beep(80);
         break;
 
       case STATE_SETTINGS_EDIT:
@@ -504,18 +504,18 @@ void handleEvent(const AppEvent &event, unsigned long now){
           TimerFeature::enterPaused(now);
           TimerFeature::confirmReset();
           AppNavigation::markChanged();
-          AudioService::beep(40);
+          BuzzerDriver::beep(40);
         } else if(TimerFeature::isPaused()){
           // PAUSED: Reset
           TimerFeature::confirmReset();
           AppNavigation::markChanged();
-          AudioService::beep(40);
+          BuzzerDriver::beep(40);
         } else if(TimerFeature::isComplete()){
           // COMPLETE: Reset + Return to home (clock screen)
           TimerFeature::confirmReset();
           AppNavigation::enter(STATE_CLOCK);
           AppNavigation::markChanged();
-          AudioService::beep(40);
+          BuzzerDriver::beep(40);
         }
         break;
 
@@ -537,7 +537,7 @@ void handleEvent(const AppEvent &event, unsigned long now){
           if (stopwatch.state == StopwatchStateValue::RUNNING || stopwatch.state == StopwatchStateValue::PAUSED) {
             StopwatchFeature::reset();
             AppNavigation::markChanged();
-            AudioService::beep(40);
+            BuzzerDriver::beep(40);
           }
           // IDLE state: do nothing as required
         }
@@ -582,7 +582,7 @@ void handleEvent(const AppEvent &event, unsigned long now){
           }
           // Always return to home screen on long press, regardless of state
           AppNavigation::goHome();
-          AudioService::beep(200); // Distinct beep for long press home
+          BuzzerDriver::beep(200); // Distinct beep for long press home
         }
         break;
 
@@ -598,14 +598,14 @@ void handleEvent(const AppEvent &event, unsigned long now){
       case STATE_SETTINGS_MENU:
       case STATE_SETTINGS_HOME:
         SettingsFlow::save();
-        LightingService::refreshSchedule(settings);
+        LightingFeature::refreshSchedule(settings);
         SettingsFlow::exitToClock();
         break;
 
       default:
         break;
     }
-    AudioService::beep(120);
+    BuzzerDriver::beep(120);
   }
 }
 
@@ -615,6 +615,8 @@ bool processEvents(unsigned long now){
   while(dequeueEvent(event)){
     processed = true;
     Services::handleEvent(event, now);
+    TimerFeature::handleEvent(event, now);
+    LightingFeature::handleEvent(event);
     handleEvent(event, now);
   }
   return processed;
@@ -696,7 +698,7 @@ UiScreens::RemindersScreenData remindersScreenData(){
 
 void runBuzzerTask(FrameContext &context){
   (void)context;
-  AudioService::service();
+  HardwareRequests::serviceBuzzer();
 }
 
 void runEsp8266LinkTask(FrameContext &context){
@@ -711,20 +713,20 @@ void runHardwareRequestTask(FrameContext &context){
 void runLightingTask(FrameContext &context){
   (void)context;
   DeviceSettings &settings = SettingsFlow::settings();
-  LightingService::refreshSchedule(settings);
+  LightingFeature::refreshSchedule(settings);
 }
 
 void runTimerTask(FrameContext &context){
   const unsigned long now = context.nowMs;
 
   if(AppNavigation::current()==STATE_TIMER_ALARM && TimerFeature::shouldAlarmBeep(now)){
-    AudioService::beep(200);
+    BuzzerDriver::beep(200);
   }
   if(AppNavigation::current()==STATE_TIMER_ALARM && TimerFeature::alarmTimedOut(now)){
     enqueueTimerEvent(EVENT_TIMER_ALARM_TIMEOUT);
   }
 
-  TimerService::update(now);
+  TimerFeature::update(now);
 }
 
 void runReminderCheckTask(FrameContext &context){
@@ -764,7 +766,7 @@ void runEventTask(FrameContext &context){
       Serial.println("[HOME RESET] Auto-return to dashboard triggered");
       LOG_INFO(LogTag::APP, "[IDLE] Auto-return to dashboard triggered");
       AppNavigation::goHome();
-      AudioService::beep(150);  // Short beep for auto-return
+      BuzzerDriver::beep(150);  // Short beep for auto-return
     }
   }
 }
@@ -1239,7 +1241,7 @@ void setup(){
   while(!bootAnimation(millis())){
     flushUiFrame();
     HardwareRequests::executePending();
-    AudioService::service();
+    HardwareRequests::serviceBuzzer();
   }
   flushUiFrame();
 
