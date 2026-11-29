@@ -2,7 +2,7 @@
 
 #include "application_commands.h"
 #include "idle_manager.h"
-#include "navigation.h"
+#include "navigation_manager.h"
 #include "../core/system_state.h"
 #include "../core/time_service.h"
 #include "../features/clock.h"
@@ -174,7 +174,7 @@ void rotateMenu(int step) {
   if (newIndex < 0) newIndex = SETTINGS_COUNT - 1;
   if (newIndex >= SETTINGS_COUNT) newIndex = 0;
   settingsIndex = static_cast<uint8_t>(newIndex);
-  AppNavigation::markChanged();
+  NavigationManager::markChanged();
 }
 
 void beginEdit() {
@@ -198,7 +198,7 @@ void beginEdit() {
     adjustDay = n.day();
   }
 
-  AppNavigation::enter(STATE_SETTINGS_EDIT);
+  NavigationManager::enter(STATE_SETTINGS_EDIT);
 }
 
 void adjustValue(int step) {
@@ -245,7 +245,7 @@ void adjustValue(int step) {
       adjustDateValue(step);
       break;
   }
-  AppNavigation::markChanged();
+  NavigationManager::markChanged();
 }
 
 void advanceField() {
@@ -267,7 +267,7 @@ void advanceField() {
   } else {
     adjustValue(1);
   }
-  AppNavigation::markChanged();
+  NavigationManager::markChanged();
 }
 
 void commitEdit(unsigned long now) {
@@ -284,17 +284,17 @@ void commitEdit(unsigned long now) {
   save();
   LightingFeature::refreshSchedule(deviceSettings);
   resetEditModes();
-  AppNavigation::enter(STATE_SETTINGS_MENU);
+  NavigationManager::enter(STATE_SETTINGS_MENU);
 }
 
 void leaveMenu() {
   resetEditModes();
-  AppNavigation::enter(STATE_SETTINGS_HOME);
+  NavigationManager::enter(STATE_SETTINGS_HOME);
 }
 
 void exitToClock() {
   resetEditModes();
-  AppNavigation::enter(STATE_CLOCK);
+  NavigationManager::enter(STATE_CLOCK);
 }
 
 bool shouldBlink() {

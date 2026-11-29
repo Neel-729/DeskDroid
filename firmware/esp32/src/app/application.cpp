@@ -7,8 +7,7 @@
 #include "hardware_requests.h"
 #include "idle_manager.h"
 #include "input_service.h"
-#include "navigation.h"
-#include "navigation_stack.h"
+#include "navigation_manager.h"
 #include "settings_flow.h"
 #include "system_context.h"
 #include "../core/events.h"
@@ -147,7 +146,7 @@ void initHardware(){
   SystemStateStore::begin(SettingsFlow::settings());
   
   // Initialize navigation stack
-  NavigationStack::begin();
+  NavigationManager::begin();
   
   // Initialize idle manager with timeout from settings
   IdleManager::begin();
@@ -186,10 +185,10 @@ void initHardware(){
 }
 
 bool shouldBlinkCurrentScreen(){
-  if(AppNavigation::current()==STATE_TIMER_EDIT) return true;
-  if(AppNavigation::current()==STATE_TIMER_VIEW && TimerFeature::isRunning()) return true;
-  if(AppNavigation::current()==STATE_REMINDER_EDIT) return true;
-  if(AppNavigation::current()==STATE_SETTINGS_EDIT) return SettingsFlow::shouldBlink();
+  if(NavigationManager::current()==STATE_TIMER_EDIT) return true;
+  if(NavigationManager::current()==STATE_TIMER_VIEW && TimerFeature::isRunning()) return true;
+  if(NavigationManager::current()==STATE_REMINDER_EDIT) return true;
+  if(NavigationManager::current()==STATE_SETTINGS_EDIT) return SettingsFlow::shouldBlink();
   return false;
 }
 
@@ -223,7 +222,7 @@ bool screenNeedsPeriodicRefresh(AppState state){
 bool shouldBuildUiFrame(unsigned long now, bool stateChanged){
   if(stateChanged) return true;
   if(blinkDue(now)) return true;
-  if(!screenNeedsPeriodicRefresh(AppNavigation::current())) return false;
+  if(!screenNeedsPeriodicRefresh(NavigationManager::current())) return false;
   return now - systemContext.ui.lastRefreshMs > 250;
 }
 
@@ -238,25 +237,25 @@ bool updateBlinkState(unsigned long now){
 }
 
 void startReminderAlarm(uint8_t idx, unsigned long now){
-  AppNavigation::setResumeAfterReminder(AppNavigation::current());
+  NavigationManager::setResumeAfterReminder(NavigationManager::current());
   AppCommands::setLedMode(LED_REMINDER_ALARM);
   RemindersFeature::startAlarm(idx, now);
-  AppNavigation::enter(STATE_REMINDER_ALARM);
+  NavigationManager::enter(STATE_REMINDER_ALARM);
 }
 
 void stopReminderAlarm(){
-  AppState resumeState = AppNavigation::resumeAfterReminder();
+  AppState resumeState = NavigationManager::resumeAfterReminder();
   RemindersFeature::stopAlarm();
   AppCommands::setLedMode(resumeState==STATE_TIMER_ALARM ? LED_TIMER_ALARM : LED_IDLE);
-  AppNavigation::enter(resumeState);
+  NavigationManager::enter(resumeState);
 }
 
 void checkReminders(){
-  RemindersFeature::check(AppNavigation::current()==STATE_REMINDER_ALARM);
+  RemindersFeature::check(NavigationManager::current()==STATE_REMINDER_ALARM);
 }
 
 void updateReminderAlarm(unsigned long now){
-  if(AppNavigation::current()!=STATE_REMINDER_ALARM) return;
+  if(NavigationManager::current()!=STATE_REMINDER_ALARM) return;
   if(RemindersFeature::updateAlarm(now)){
     BuzzerDriver::beep(80);
   }
@@ -265,11 +264,11 @@ void updateReminderAlarm(unsigned long now){
 void resetTimerAlarm(bool restoreDuration){
   AppCommands::setLedMode(LED_IDLE);
   TimerFeature::confirmReset();
-  AppNavigation::enter(STATE_TIMER_VIEW);
+  NavigationManager::enter(STATE_TIMER_VIEW);
 }
 
 void checkTimerDone(unsigned long now){
-  if(AppNavigation::current()==STATE_TIMER_ALARM) return;
+  if(NavigationManager::current()==STATE_TIMER_ALARM) return;
   TimerFeature::update(now);
 }
 
@@ -291,7 +290,7 @@ void handleEvent(const AppEvent &event, unsigned long now){
   switch(ev){
     case EVENT_TIMER_DONE:
       AppCommands::setLedMode(LED_TIMER_ALARM);
-      AppNavigation::enter(STATE_TIMER_ALARM);
+      NavigationManager::enter(STATE_TIMER_ALARM);
       return;
 
     case EVENT_TIMER_ALARM_TIMEOUT:
@@ -310,7 +309,7 @@ void handleEvent(const AppEvent &event, unsigned long now){
       break;
   }
 
-  if(AppNavigation::current()==STATE_REMINDER_ALARM){
+  if(NavigationManager::current()==STATE_REMINDER_ALARM){
     if(ev==EVENT_CLICK || ev==EVENT_DOUBLE_CLICK || ev==EVENT_LONG_PRESS){
       stopReminderAlarm();
     }
@@ -320,7 +319,7 @@ void handleEvent(const AppEvent &event, unsigned long now){
   // Handle long press to go home
   if(ev == EVENT_LONG_PRESS){
     LOG_INFO(LogTag::APP, "[NAV] Long press home triggered");
-    AppNavigation::goHome();
+    NavigationManager::goHome();
     BuzzerDriver::beep(200);  // Distinct beep for long press home
     return;
   }
@@ -329,23 +328,23 @@ void handleEvent(const AppEvent &event, unsigned long now){
     int step = event.payload.encoder.direction;
     if(step == 0) step = (ev==EVENT_ROTATE_CW)?1:-1;
 
-    switch(AppNavigation::current()){
+    switch(NavigationManager::current()){
       case STATE_REMINDER_LIST:
         RemindersFeature::rotateSelected(step);
-        AppNavigation::markChanged();
+        NavigationManager::markChanged();
         BuzzerDriver::beep(20);
         break;
 
       case STATE_REMINDER_EDIT:
         RemindersFeature::adjustSelected(step);
         RemindersFeature::save();
-        AppNavigation::markChanged();
+        NavigationManager::markChanged();
         BuzzerDriver::beep(20);
         break;
 
       case STATE_TIMER_EDIT:
         AppCommands::adjustTimerEdit(step);
-        AppNavigation::markChanged();
+        NavigationManager::markChanged();
         break;
 
       case STATE_SETTINGS_MENU:
@@ -360,14 +359,14 @@ void handleEvent(const AppEvent &event, unsigned long now){
       case STATE_TIMER_VIEW:
         // === REMOVED QUICK PAUSED EDIT: Paused state now does normal screen navigation
         // Rotate between main screens regardless of timer state (IDLE/RUNNING/PAUSED)
-        AppNavigation::rotateMainState(step);
+        NavigationManager::rotateMainState(step);
         BuzzerDriver::beep(20);
         break;
 
       case STATE_STOPWATCH:
       case STATE_REMINDER_HOME:
       case STATE_SETTINGS_HOME:
-        AppNavigation::rotateMainState(step);
+        NavigationManager::rotateMainState(step);
         BuzzerDriver::beep(20);
         break;
 
@@ -377,7 +376,7 @@ void handleEvent(const AppEvent &event, unsigned long now){
   }
 
   if(ev==EVENT_CLICK){
-    switch(AppNavigation::current()){
+    switch(NavigationManager::current()){
       case STATE_CLOCK:
         ClockFeature::nextQuote(now);
         break;
@@ -397,7 +396,7 @@ void handleEvent(const AppEvent &event, unsigned long now){
           } else if(TimerFeature::isComplete()){
             // COMPLETE: enter editing mode to set new time
             TimerFeature::enterEditing();
-            AppNavigation::enter(STATE_TIMER_EDIT);
+            NavigationManager::enter(STATE_TIMER_EDIT);
           } else {
             // IDLE: start the timer
             TimerFeature::enterRunning(now);
@@ -407,7 +406,7 @@ void handleEvent(const AppEvent &event, unsigned long now){
 
       case STATE_TIMER_EDIT:
         AppCommands::advanceTimerEditField();
-        AppNavigation::markChanged();
+        NavigationManager::markChanged();
         break;
 
       case STATE_TIMER_ALARM:
@@ -432,20 +431,20 @@ void handleEvent(const AppEvent &event, unsigned long now){
         break;
 
       case STATE_REMINDER_HOME:
-        AppNavigation::enter(STATE_REMINDER_LIST);
+        NavigationManager::enter(STATE_REMINDER_LIST);
         break;
 
       case STATE_REMINDER_LIST:
-        AppNavigation::enter(STATE_REMINDER_EDIT);
+        NavigationManager::enter(STATE_REMINDER_EDIT);
         break;
 
       case STATE_REMINDER_EDIT:
         RemindersFeature::advanceEditField();
-        AppNavigation::markChanged();
+        NavigationManager::markChanged();
         break;
 
       case STATE_SETTINGS_HOME:
-        AppNavigation::enter(STATE_SETTINGS_MENU);
+        NavigationManager::enter(STATE_SETTINGS_MENU);
         break;
 
       case STATE_SETTINGS_MENU:
@@ -464,14 +463,14 @@ void handleEvent(const AppEvent &event, unsigned long now){
   }
 
   if(ev==EVENT_DOUBLE_CLICK){
-    switch(AppNavigation::current()){
+    switch(NavigationManager::current()){
       case STATE_REMINDER_EDIT:
         RemindersFeature::save();
-        AppNavigation::enter(STATE_REMINDER_LIST);
+        NavigationManager::enter(STATE_REMINDER_LIST);
         break;
 
       case STATE_REMINDER_LIST:
-        AppNavigation::enter(STATE_REMINDER_HOME);
+        NavigationManager::enter(STATE_REMINDER_HOME);
         BuzzerDriver::beep(80);
         break;
 
@@ -497,23 +496,23 @@ void handleEvent(const AppEvent &event, unsigned long now){
         if(TimerFeature::isIdle()){
           // IDLE: Enter Edit mode (only state that enters edit on double click)
           TimerFeature::enterEditing();
-          AppNavigation::enter(STATE_TIMER_EDIT);
+          NavigationManager::enter(STATE_TIMER_EDIT);
         } else if(TimerFeature::isRunning()){
           // RUNNING: Pause + Reset
           TimerFeature::enterPaused(now);
           TimerFeature::confirmReset();
-          AppNavigation::markChanged();
+          NavigationManager::markChanged();
           BuzzerDriver::beep(40);
         } else if(TimerFeature::isPaused()){
           // PAUSED: Reset
           TimerFeature::confirmReset();
-          AppNavigation::markChanged();
+          NavigationManager::markChanged();
           BuzzerDriver::beep(40);
         } else if(TimerFeature::isComplete()){
           // COMPLETE: Reset + Return to home (clock screen)
           TimerFeature::confirmReset();
-          AppNavigation::enter(STATE_CLOCK);
-          AppNavigation::markChanged();
+          NavigationManager::enter(STATE_CLOCK);
+          NavigationManager::markChanged();
           BuzzerDriver::beep(40);
         }
         break;
@@ -522,8 +521,8 @@ void handleEvent(const AppEvent &event, unsigned long now){
         // === DOUBLE-CLICK FIXED: EDITING: Save & Return to Paused/IDLE
         // Double click in editing: save and exit to timer view state
         TimerFeature::exitEditing();
-        AppNavigation::enter(STATE_TIMER_VIEW);
-        AppNavigation::markChanged();
+        NavigationManager::enter(STATE_TIMER_VIEW);
+        NavigationManager::markChanged();
         break;
 
       case STATE_STOPWATCH:
@@ -535,7 +534,7 @@ void handleEvent(const AppEvent &event, unsigned long now){
           const auto& stopwatch = SystemStateStore::current().stopwatch;
           if (stopwatch.state == StopwatchStateValue::RUNNING || stopwatch.state == StopwatchStateValue::PAUSED) {
             StopwatchFeature::reset();
-            AppNavigation::markChanged();
+            NavigationManager::markChanged();
             BuzzerDriver::beep(40);
           }
           // IDLE state: do nothing as required
@@ -548,11 +547,11 @@ void handleEvent(const AppEvent &event, unsigned long now){
   }
 
   if(ev==EVENT_LONG_PRESS){
-    switch(AppNavigation::current()){
+    switch(NavigationManager::current()){
       case STATE_REMINDER_LIST:
         RemindersFeature::toggleSelectedActive();
         RemindersFeature::save();
-        AppNavigation::markChanged();
+        NavigationManager::markChanged();
         break;
 
       case STATE_TIMER_VIEW:
@@ -565,7 +564,7 @@ void handleEvent(const AppEvent &event, unsigned long now){
       case STATE_TIMER_EDIT:
         // Long press in editing: cancel changes and exit to view state
         TimerFeature::exitEditing();
-        AppNavigation::enter(STATE_TIMER_VIEW);
+        NavigationManager::enter(STATE_TIMER_VIEW);
         break;
 
       case STATE_STOPWATCH:
@@ -580,7 +579,7 @@ void handleEvent(const AppEvent &event, unsigned long now){
             StopwatchFeature::reset();
           }
           // Always return to home screen on long press, regardless of state
-          AppNavigation::goHome();
+          NavigationManager::goHome();
           BuzzerDriver::beep(200); // Distinct beep for long press home
         }
         break;
@@ -719,10 +718,10 @@ void runLightingTask(FrameContext &context){
 void runTimerTask(FrameContext &context){
   const unsigned long now = context.nowMs;
 
-  if(AppNavigation::current()==STATE_TIMER_ALARM && TimerFeature::shouldAlarmBeep(now)){
+  if(NavigationManager::current()==STATE_TIMER_ALARM && TimerFeature::shouldAlarmBeep(now)){
     BuzzerDriver::beep(200);
   }
-  if(AppNavigation::current()==STATE_TIMER_ALARM && TimerFeature::alarmTimedOut(now)){
+  if(NavigationManager::current()==STATE_TIMER_ALARM && TimerFeature::alarmTimedOut(now)){
     enqueueTimerEvent(EVENT_TIMER_ALARM_TIMEOUT);
   }
 
@@ -762,17 +761,17 @@ void runEventTask(FrameContext &context){
   // Check for idle timeout and auto-return to dashboard
   if(IdleManager::update(context.nowMs)){
     // Idle timeout reached - return to home
-    if(!AppNavigation::isAtHome()){
+    if(!NavigationManager::isAtHome()){
       Serial.println("[HOME RESET] Auto-return to dashboard triggered");
       LOG_INFO(LogTag::APP, "[IDLE] Auto-return to dashboard triggered");
-      AppNavigation::goHome();
+      NavigationManager::goHome();
       BuzzerDriver::beep(150);  // Short beep for auto-return
     }
   }
 }
 
 void runUiTask(FrameContext &context){
-  AppNavigation::commit();
+  NavigationManager::commit();
   const uint32_t frameStartUs = micros();
   const unsigned long now = context.nowMs;
   DeviceSettings &settings = SettingsFlow::settings();
@@ -788,7 +787,7 @@ void runUiTask(FrameContext &context){
   uiTiming.frameUs = 0;
 
   const uint32_t decisionStartUs = micros();
-  const bool stateChanged = AppNavigation::hasStateChanged();
+  const bool stateChanged = NavigationManager::hasStateChanged();
   const bool buildFrame = shouldBuildUiFrame(now, stateChanged);
   uiTiming.decisionUs = micros() - decisionStartUs;
 
@@ -799,14 +798,14 @@ void runUiTask(FrameContext &context){
   }
 
   if(stateChanged){
-    AppNavigation::clearStateChanged();
+    NavigationManager::clearStateChanged();
   }
 
   const uint32_t blinkStartUs = micros();
   (void)updateBlinkState(now);
   uiTiming.animationRenderingUs += micros() - blinkStartUs;
 
-  const AppState currentState = AppNavigation::current();
+  const AppState currentState = NavigationManager::current();
   uiTiming.framesBuilt++;
 
   switch(currentState){
