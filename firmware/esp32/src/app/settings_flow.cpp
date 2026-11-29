@@ -1,6 +1,6 @@
 #include "settings_flow.h"
 
-#include "application_commands.h"
+#include "application.h"
 #include "idle_manager.h"
 #include "navigation_manager.h"
 #include "../core/system_state.h"
@@ -78,7 +78,7 @@ void adjustScheduleTime(int step, uint8_t &hour, uint8_t &minute) {
     if (m > 59) m = 0;
     minute = static_cast<uint8_t>(m);
   }
-  AppCommands::applySettings(deviceSettings);
+  Application::applySettings(deviceSettings);
   LightingFeature::refreshSchedule(deviceSettings);
 }
 
@@ -117,7 +117,7 @@ void adjustDateValue(int step) {
 template<typename T>
 void adjustToggleSetting(T &setting) {
   setting = !setting;
-  AppCommands::applySettings(deviceSettings);
+  Application::applySettings(deviceSettings);
 }
 
 void adjustLedMode(int step) {
@@ -125,8 +125,8 @@ void adjustLedMode(int step) {
   if (val < 0) val = IDLE_AMBIENT;
   if (val > IDLE_AMBIENT) val = IDLE_OFF;
   deviceSettings.idlePreset = val;
-  AppCommands::applySettings(deviceSettings);
-  AppCommands::setIdlePreset(static_cast<LedIdlePreset>(val));
+  Application::applySettings(deviceSettings);
+  Application::setIdlePreset(static_cast<LedIdlePreset>(val));
 }
 
 void adjustLedBrightness(int step) {
@@ -134,8 +134,8 @@ void adjustLedBrightness(int step) {
   if (val < 0) val = 0;
   if (val > 10) val = 10;
   deviceSettings.ledBrightness = static_cast<uint8_t>(val);
-  AppCommands::applySettings(deviceSettings);
-  AppCommands::setBrightnessLevel(deviceSettings.ledBrightness);
+  Application::applySettings(deviceSettings);
+  Application::setBrightnessLevel(deviceSettings.ledBrightness);
 }
 
 void adjustRelayIndex(int step) {
@@ -166,7 +166,7 @@ DeviceSettings &settings() {
 }
 
 void save() {
-  AppCommands::saveSettings(deviceSettings);
+  Application::saveSettings(deviceSettings);
 }
 
 void rotateMenu(int step) {
@@ -253,10 +253,10 @@ void advanceField() {
     scheduleEditField = (scheduleEditField == SCHEDULE_HOUR) ? SCHEDULE_MINUTE : SCHEDULE_HOUR;
   } else if (settingsIndex == 3) {
     const bool enabled = SystemStateStore::current().relayStates[relayIndex];
-    AppCommands::setRelay(relayIndex + 1, !enabled);
+    Application::setRelay(relayIndex + 1, !enabled);
   } else if (settingsIndex == 7) {
     deviceSettings.idleTimeoutSeconds = IDLE_TIMEOUT_OPTIONS[adjustIdleTimeoutIndex];
-    AppCommands::applySettings(deviceSettings);
+    Application::applySettings(deviceSettings);
     IdleManager::setIdleTimeout(static_cast<IdleManager::IdleTimeout>(deviceSettings.idleTimeoutSeconds));
   } else if (settingsIndex == 11) {
     adjustHourField = !adjustHourField;

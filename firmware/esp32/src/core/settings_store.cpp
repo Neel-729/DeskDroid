@@ -1,6 +1,6 @@
 #include "settings_store.h"
 
-#include "../app/application_commands.h"
+#include "../app/application.h"
 #include <Preferences.h>
 
 namespace {
@@ -43,11 +43,11 @@ void saveDeviceSettings(const DeviceSettings &settings){
 
 void load(DeviceSettings &settings) {
   loadDeviceSettings(settings);
-  AppCommands::applySettings(settings, false);
+  Application::applySettings(settings, false);
 }
 
 void save(const DeviceSettings &settings) {
-  AppCommands::saveSettings(settings);
+  Application::saveSettings(settings);
 }
 
 void loadReminders(ReminderRecord reminders[], uint8_t count){
