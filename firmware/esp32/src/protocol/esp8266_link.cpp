@@ -2,10 +2,7 @@
 
 #include "config.h"
 #include "pins.h"
-#include "heartbeat_supervisor.h"
-#include "packet_builder.h"
-#include "parser.h"
-#include "synchronization_manager.h"
+#include "packet_codec.h"
 #include "uart_monitor.h"
 #include "../core/events.h"
 #include "../core/fault_tracker.h"
@@ -26,8 +23,15 @@ constexpr uint32_t LedRetryBackoffMaxMs = 30000;
 constexpr uint8_t MaxLedRetries = 3;
 
 Stream* linkStream = nullptr;
-HeartbeatSupervisor heartbeat;
-SynchronizationManager synchronization;
+
+unsigned long lastPingMs_ = 0;
+unsigned long lastPongMs_ = 0;
+
+bool syncPending_ = false;
+bool syncInFlight_ = false;
+uint8_t syncRetries_ = 0;
+unsigned long lastSyncAttemptMs_ = 0;
+
 Esp8266ConnectionState connectionState = Esp8266ConnectionState::Disconnected;
 Esp8266LinkDiagnostics linkDiagnostics;
 char rxPacket[Config::Esp8266MaxPacketSize + 1] = {};
@@ -73,6 +77,91 @@ uint32_t ledAckCount = 0;
 uint32_t ledRetryCountTotal = 0;
 uint32_t ledDuplicateIgnoredCount = 0;
 bool lastWifiConnected = false;
+
+namespace Heartbeat {
+
+bool shouldSendPing(unsigned long now) {
+  return lastPingMs_ == 0 || now - lastPingMs_ >= Config::Esp8266HeartbeatIntervalMs;
+}
+
+void markPingSent(unsigned long now){
+  lastPingMs_ = now;
+}
+
+void recordPong(unsigned long now){
+  lastPongMs_ = now;
+}
+
+bool timedOut(unsigned long now) {
+  return lastPongMs_ != 0 && now - lastPongMs_ >= Config::Esp8266HeartbeatTimeoutMs;
+}
+
+unsigned long lastPongMs() {
+  return lastPongMs_;
+}
+
+void begin(unsigned long now){
+  lastPingMs_ = 0;
+  lastPongMs_ = now;
+}
+
+}  // namespace Heartbeat
+
+namespace Synchronization {
+
+void begin(){
+  syncPending_ = true;
+  syncInFlight_ = false;
+  syncRetries_ = 0;
+  lastSyncAttemptMs_ = 0;
+}
+
+void requestSync(){
+  syncPending_ = true;
+}
+
+bool pending() {
+  return syncPending_;
+}
+
+bool inFlight() {
+  return syncInFlight_;
+}
+
+bool shouldSend(unsigned long now) {
+  if(!syncPending_ && !syncInFlight_) return false;
+  if(!syncInFlight_) return true;
+  return now - lastSyncAttemptMs_ >= Config::Esp8266SyncRetryIntervalMs;
+}
+
+void markSent(unsigned long now){
+  syncInFlight_ = true;
+  syncPending_ = false;
+  lastSyncAttemptMs_ = now;
+  if(syncRetries_ < 255) syncRetries_++;
+}
+
+void complete(){
+  syncInFlight_ = false;
+  syncRetries_ = 0;
+}
+
+void reset(){
+  syncPending_ = true;
+  syncInFlight_ = false;
+  syncRetries_ = 0;
+  lastSyncAttemptMs_ = 0;
+}
+
+bool retryLimitReached() {
+  return syncRetries_ >= Config::Esp8266MaxSyncRetries;
+}
+
+uint8_t retries() {
+  return syncRetries_;
+}
+
+}  // namespace Synchronization
 
 bool sameColor(const RGBColor &left, const RGBColor &right){
   return left.r == right.r && left.g == right.g && left.b == right.b;
@@ -147,28 +236,28 @@ void framedRxPacket(char* destination, size_t destinationSize){
 void refreshDiagnostics(){
   const LedWireState desired = desiredLedState();
   linkDiagnostics.state = connectionState;
-  linkDiagnostics.retryCount = synchronization.retries();
+  linkDiagnostics.retryCount = Synchronization::retries();
   linkDiagnostics.recoveryAttemptCount = recoveryAttemptCount;
   linkDiagnostics.transportResetCount = transportResetCount;
   linkDiagnostics.lastRecoveryMs = lastRecoveryMs;
   linkDiagnostics.lastRecoveryReason = lastRecoveryReason;
   linkDiagnostics.lastSyncReason = lastSyncReason;
-  linkDiagnostics.desiredLedMode = PacketBuilder::effectName(desired.mode);
+  linkDiagnostics.desiredLedMode = PacketCodec::effectName(desired.mode);
   linkDiagnostics.desiredLedPower = desired.power;
   linkDiagnostics.desiredLedBrightness = desired.brightness;
   linkDiagnostics.desiredLedSpeed = desired.speed;
   linkDiagnostics.activeLedMode =
-    hasAppliedLedState ? PacketBuilder::effectName(appliedLedState.mode) : "NONE";
+    hasAppliedLedState ? PacketCodec::effectName(appliedLedState.mode) : "NONE";
   linkDiagnostics.activeLedPower = hasAppliedLedState ? appliedLedState.power : false;
   linkDiagnostics.activeLedBrightness = hasAppliedLedState ? appliedLedState.brightness : 0;
   linkDiagnostics.activeLedSpeed = hasAppliedLedState ? appliedLedState.speed : 0;
   linkDiagnostics.lastSentLedMode =
-    hasLastSentLedState ? PacketBuilder::effectName(lastSentLedState.mode) : "NONE";
+    hasLastSentLedState ? PacketCodec::effectName(lastSentLedState.mode) : "NONE";
   linkDiagnostics.lastSentLedPower = hasLastSentLedState ? lastSentLedState.power : false;
   linkDiagnostics.lastSentLedBrightness = hasLastSentLedState ? lastSentLedState.brightness : 0;
   linkDiagnostics.lastSentLedSpeed = hasLastSentLedState ? lastSentLedState.speed : 0;
   linkDiagnostics.pendingLedMode =
-    hasPendingLedState ? PacketBuilder::effectName(pendingLedState.mode) : "NONE";
+    hasPendingLedState ? PacketCodec::effectName(pendingLedState.mode) : "NONE";
   linkDiagnostics.pendingLedPower = hasPendingLedState ? pendingLedState.power : false;
   linkDiagnostics.pendingLedBrightness = hasPendingLedState ? pendingLedState.brightness : 0;
   linkDiagnostics.pendingLedSpeed = hasPendingLedState ? pendingLedState.speed : 0;
@@ -194,8 +283,8 @@ void reinitializeTransport(unsigned long now){
     Pins::Esp8266UartTx
   );
   linkStream = &Serial2;
-  heartbeat.begin(now);
-  synchronization.begin();
+  Heartbeat::begin(now);
+  Synchronization::begin();
   resetAssembler();
   resetMalformedBurst();
   transportResetCount++;
@@ -207,7 +296,7 @@ void enterRecovery(unsigned long now, FaultSource source, FaultCode code, const 
   FaultTracker::record(source, code, reason, now);
   UartTrafficMonitor::dumpRecent(reason, now);
   resetAssembler();
-  synchronization.reset();
+  Synchronization::reset();
   lastRecoveryReason = reason;
   lastRecoveryMs = now;
   if(recoveryAttemptCount < 255) recoveryAttemptCount++;
@@ -237,9 +326,9 @@ uint16_t nextSequenceId(){
 
 bool sendPing(unsigned long now){
   char packet[Config::Esp8266MaxPacketSize + 1] = {};
-  if(PacketBuilder::ping(packet, sizeof(packet), nextSequenceId()) == 0) return false;
+  if(PacketCodec::ping(packet, sizeof(packet), nextSequenceId()) == 0) return false;
   if(!sendPacket(packet, now)) return false;
-  heartbeat.markPingSent(now);
+  Heartbeat::markPingSent(now);
   CONTROL_LOG_INFO(LogTag::HEARTBEAT, "ping");
   return true;
 }
@@ -248,14 +337,14 @@ bool sendFullSync(unsigned long now, const char* reason){
   char packet[Config::Esp8266MaxPacketSize + 1] = {};
   lastSyncSequenceId = nextSequenceId();
   lastSyncReason = reason != nullptr ? reason : "";
-  if(PacketBuilder::fullSync(packet, sizeof(packet), SystemStateStore::current(), lastSyncSequenceId) == 0){
+  if(PacketCodec::fullSync(packet, sizeof(packet), SystemStateStore::current(), lastSyncSequenceId) == 0){
     enterRecovery(now, FaultSource::Link, FaultCode::LinkSyncFailure, "sync_build_failed");
     return false;
   }
 
   if(!sendPacket(packet, now)) return false;
 
-  synchronization.markSent(now);
+  Synchronization::markSent(now);
   transitionTo(Esp8266ConnectionState::Syncing);
   CONTROL_LOG_INFO(LogTag::SYNC, "full sync sent rev=%lu reason=%s", (unsigned long)SystemStateStore::revision(), lastSyncReason);
   return true;
@@ -272,7 +361,7 @@ bool sendLedState(const LedWireState &state, unsigned long now){
   lighting.mode = state.mode;
   lighting.color = state.color;
 
-  if(PacketBuilder::setLedState(packet, sizeof(packet), lighting, state.speed, pendingLedSequenceId) == 0){
+  if(PacketCodec::setLedState(packet, sizeof(packet), lighting, state.speed, pendingLedSequenceId) == 0){
     copyText(lastLedErrReason, sizeof(lastLedErrReason), "led_packet_build_failed");
     setLedStatus(LedApplyStatus::Error);
     LOG_WARN(LogTag::LED, "[LED_SYNC] ack_failure reason=%s", lastLedErrReason);
@@ -297,7 +386,7 @@ bool sendLedState(const LedWireState &state, unsigned long now){
   LOG_INFO(
     LogTag::LED,
     "[LED_SYNC] tx mode=%s brightness=%u speed=%u power=%u retry=%u",
-    PacketBuilder::effectName(state.mode),
+    PacketCodec::effectName(state.mode),
     state.brightness,
     state.speed,
     state.power ? 1 : 0,
@@ -321,7 +410,7 @@ void queueLedState(const LedWireState &state, unsigned long now, bool resetRetri
   nextLedRetryDueMs = 0;
   if(resetRetries) ledRetryCount = 0;
   setLedStatus(LedApplyStatus::PendingTx);
-  LOG_INFO(LogTag::LED, "[LED_SYNC] desired=%s", PacketBuilder::effectName(state.mode));
+  LOG_INFO(LogTag::LED, "[LED_SYNC] desired=%s", PacketCodec::effectName(state.mode));
   (void)now;
 }
 
@@ -381,7 +470,7 @@ void serviceLedState(unsigned long now){
 }
 
 void requestSyncFromCurrentState(){
-  synchronization.requestSync();
+  Synchronization::requestSync();
   observedStateRevision = SystemStateStore::revision();
 }
 
@@ -402,23 +491,23 @@ void markStateDirtyIfChanged(){
     }
   }
   if((mask & static_cast<uint16_t>(StateChange::Protocol)) != 0){
-    synchronization.requestSync();
+    Synchronization::requestSync();
   }
   CONTROL_LOG_INFO(LogTag::STATE, "dirty rev=%lu", (unsigned long)revision);
 }
 
 void onAlivePacket(unsigned long now){
-  heartbeat.recordPong(now);
+  Heartbeat::recordPong(now);
   if(connectionState == Esp8266ConnectionState::Disconnected ||
      connectionState == Esp8266ConnectionState::Connecting ||
     connectionState == Esp8266ConnectionState::Recovering ||
      connectionState == Esp8266ConnectionState::Error){
-    synchronization.reset();
+    Synchronization::reset();
     sendFullSync(now, "alive_packet");
   }
 }
 
-const char* tokenValue(const Esp32ProtocolParser::Packet &packet, const char* key){
+const char* tokenValue(const PacketCodec::Packet &packet, const char* key){
   const size_t keyLength = strlen(key);
   for(uint8_t i = 1; i < packet.tokenCount; ++i){
     if(strncmp(packet.tokens[i], key, keyLength) == 0 && packet.tokens[i][keyLength] == '='){
@@ -439,8 +528,8 @@ uint16_t parseSequenceValue(const char* value){
   return (uint16_t)parsed;
 }
 
-void handleLedAck(const Esp32ProtocolParser::Packet &packet, unsigned long now){
-  heartbeat.recordPong(now);
+void handleLedAck(const PacketCodec::Packet &packet, unsigned long now){
+  Heartbeat::recordPong(now);
   const uint16_t sequence = parseSequenceValue(tokenValue(packet, "SEQ"));
   if(!hasPendingLedState || sequence != pendingLedSequenceId){
     LOG_WARN(LogTag::LED, "[LED_SYNC] stale_ack seq=%u pending=%u", sequence, pendingLedSequenceId);
@@ -461,12 +550,12 @@ void handleLedAck(const Esp32ProtocolParser::Packet &packet, unsigned long now){
     ledDuplicateIgnoredCount++;
   }
   copyText(lastLedErrReason, sizeof(lastLedErrReason), "");
-  LOG_INFO(LogTag::LED, "[LED_SYNC] ack_success mode=%s", PacketBuilder::effectName(appliedLedState.mode));
+  LOG_INFO(LogTag::LED, "[LED_SYNC] ack_success mode=%s", PacketCodec::effectName(appliedLedState.mode));
   LOG_INFO(LogTag::LED, "[LED_SYNC] synced");
 }
 
-void handleLedError(const Esp32ProtocolParser::Packet &packet, unsigned long now){
-  heartbeat.recordPong(now);
+void handleLedError(const PacketCodec::Packet &packet, unsigned long now){
+  Heartbeat::recordPong(now);
   const uint16_t sequence = parseSequenceValue(tokenValue(packet, "SEQ"));
   const char* reason = tokenValue(packet, "REASON");
   copyText(lastLedErrReason, sizeof(lastLedErrReason), reason != nullptr ? reason : "UNKNOWN");
@@ -481,33 +570,33 @@ void handleLedError(const Esp32ProtocolParser::Packet &packet, unsigned long now
   scheduleLedRetry(now, lastLedErrReason);
 }
 
-void handleAck(const Esp32ProtocolParser::Packet &packet, unsigned long now){
+void handleAck(const PacketCodec::Packet &packet, unsigned long now){
   if(packet.tokenCount < 2){
     return;
   }
 
-  heartbeat.recordPong(now);
-  if(Esp32ProtocolParser::equals(packet.tokens[1], "PING")){
+  Heartbeat::recordPong(now);
+  if(PacketCodec::equals(packet.tokens[1], "PING")){
     onAlivePacket(now);
   } else if(connectionState != Esp8266ConnectionState::Running){
-    synchronization.reset();
+    Synchronization::reset();
     sendFullSync(now, "ack_before_running");
   }
 }
 
-void handleParsedPacket(Esp32ProtocolParser::Packet &packet, unsigned long now){
+void handleParsedPacket(PacketCodec::Packet &packet, unsigned long now){
   const char* command = packet.command();
 
-  if(Esp32ProtocolParser::equals(command, "BOOT_READY")){
-    heartbeat.recordPong(now);
-    synchronization.reset();
+  if(PacketCodec::equals(command, "BOOT_READY")){
+    Heartbeat::recordPong(now);
+    Synchronization::reset();
     sendFullSync(now, "boot_ready");
     return;
   }
 
-  if(Esp32ProtocolParser::equals(command, "SYNC_OK")){
-    heartbeat.recordPong(now);
-    synchronization.complete();
+  if(PacketCodec::equals(command, "SYNC_OK")){
+    Heartbeat::recordPong(now);
+    Synchronization::complete();
     SystemStateStore::markProtocolSynced(SystemStateStore::revision(), lastSyncSequenceId);
     observedStateRevision = SystemStateStore::revision();
     recoveryAttemptCount = 0;
@@ -518,34 +607,34 @@ void handleParsedPacket(Esp32ProtocolParser::Packet &packet, unsigned long now){
     return;
   }
 
-  if(Esp32ProtocolParser::equals(command, "PONG")){
+  if(PacketCodec::equals(command, "PONG")){
     onAlivePacket(now);
     return;
   }
 
-  if(Esp32ProtocolParser::equals(command, "ACK")){
+  if(PacketCodec::equals(command, "ACK")){
     handleAck(packet, now);
     return;
   }
 
-  if(Esp32ProtocolParser::equals(command, "ACK_LED_STATE") ||
-     Esp32ProtocolParser::equals(command, "ACK_SUCCESS")){
+  if(PacketCodec::equals(command, "ACK_LED_STATE") ||
+     PacketCodec::equals(command, "ACK_SUCCESS")){
     handleLedAck(packet, now);
     return;
   }
 
-  if(Esp32ProtocolParser::equals(command, "ERR_LED_STATE") ||
-     Esp32ProtocolParser::equals(command, "ACK_FAILURE")){
+  if(PacketCodec::equals(command, "ERR_LED_STATE") ||
+     PacketCodec::equals(command, "ACK_FAILURE")){
     handleLedError(packet, now);
     return;
   }
 
-  if(Esp32ProtocolParser::equals(command, "ERR")){
+  if(PacketCodec::equals(command, "ERR")){
     CONTROL_LOG_WARN(LogTag::PROTO, "execution plane error");
     enterRecovery(now, FaultSource::Protocol, FaultCode::ProtocolErrorPacket, "esp8266_error_packet");
     if(connectionState == Esp8266ConnectionState::Syncing){
       transitionTo(Esp8266ConnectionState::Error);
-      synchronization.reset();
+      Synchronization::reset();
     }
     return;
   }
@@ -562,8 +651,8 @@ void processPacket(unsigned long now){
   strncpy(parseBuffer, rxPacket, Config::Esp8266MaxPacketSize);
   parseBuffer[Config::Esp8266MaxPacketSize] = '\0';
 
-  Esp32ProtocolParser::Packet packet;
-  if(Esp32ProtocolParser::parse(parseBuffer, packet) != Esp32ProtocolParser::ParseResult::Ok){
+  PacketCodec::Packet packet;
+  if(PacketCodec::parse(parseBuffer, packet) != PacketCodec::ParseResult::Ok){
     UartTrafficMonitor::recordMalformed("parse_failed", now);
     FaultTracker::record(FaultSource::Protocol, FaultCode::ProtocolMalformedPacket, "parse_failed", now);
     CONTROL_LOG_WARN(LogTag::PROTO, "malformed packet ignored");
@@ -637,7 +726,7 @@ void receive(unsigned long now){
 void supervise(unsigned long now){
   markStateDirtyIfChanged();
 
-  if(connectionState == Esp8266ConnectionState::Running && heartbeat.timedOut(now)){
+  if(connectionState == Esp8266ConnectionState::Running && Heartbeat::timedOut(now)){
     UartTrafficMonitor::recordTimeout(now);
     enterRecovery(now, FaultSource::Link, FaultCode::LinkHeartbeatTimeout, "heartbeat_timeout");
     CONTROL_LOG_WARN(LogTag::HEARTBEAT, "timeout");
@@ -647,7 +736,7 @@ void supervise(unsigned long now){
     case Esp8266ConnectionState::Disconnected:
     case Esp8266ConnectionState::Connecting:
     case Esp8266ConnectionState::Error:
-      if(heartbeat.shouldSendPing(now)){
+      if(Heartbeat::shouldSendPing(now)){
         if(!sendPing(now)){
           enterRecovery(now, FaultSource::Link, FaultCode::LinkSerialFailure, "ping_send_failed");
         }
@@ -655,11 +744,11 @@ void supervise(unsigned long now){
       break;
 
     case Esp8266ConnectionState::Syncing:
-      if(synchronization.retryLimitReached()){
+      if(Synchronization::retryLimitReached()){
         enterRecovery(now, FaultSource::Link, FaultCode::LinkSyncFailure, "sync_retry_limit");
         break;
       }
-      if(synchronization.shouldSend(now)){
+      if(Synchronization::shouldSend(now)){
         if(!sendFullSync(now, "sync_retry")){
           enterRecovery(now, FaultSource::Link, FaultCode::LinkSerialFailure, "sync_send_failed");
         }
@@ -667,11 +756,11 @@ void supervise(unsigned long now){
       break;
 
     case Esp8266ConnectionState::Running:
-      if(synchronization.pending() && synchronization.shouldSend(now)){
+      if(Synchronization::pending() && Synchronization::shouldSend(now)){
         if(!sendFullSync(now, "state_pending")){
           enterRecovery(now, FaultSource::Link, FaultCode::LinkSerialFailure, "sync_send_failed");
         }
-      } else if(heartbeat.shouldSendPing(now)){
+      } else if(Heartbeat::shouldSendPing(now)){
         if(!sendPing(now)){
           enterRecovery(now, FaultSource::Link, FaultCode::LinkSerialFailure, "ping_send_failed");
         }
@@ -704,8 +793,8 @@ void begin() {
   );
   linkStream = &Serial2;
   UartTrafficMonitor::begin();
-  heartbeat.begin(millis());
-  synchronization.begin();
+  Heartbeat::begin(millis());
+  Synchronization::begin();
   observedStateRevision = SystemStateStore::revision();
   recoveryAttemptCount = 0;
   transportResetCount = 0;

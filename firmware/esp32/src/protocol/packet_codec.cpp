@@ -1,11 +1,14 @@
-#include "packet_builder.h"
+#include "packet_codec.h"
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 
-namespace PacketBuilder {
+namespace PacketCodec {
 
 namespace {
+
+constexpr char Separator = '|';
 
 size_t checkedSnprintf(char* buffer, size_t bufferSize, const char* format, ...){
   if(buffer == nullptr || bufferSize == 0) {
@@ -26,6 +29,10 @@ size_t checkedSnprintf(char* buffer, size_t bufferSize, const char* format, ...)
 }
 
 }  // namespace
+
+const char* Packet::command() const {
+  return tokenCount > 0 && tokens[0] != nullptr ? tokens[0] : "";
+}
 
 size_t ping(char* buffer, size_t bufferSize, uint16_t sequenceId) {
   if(sequenceId == 0) return checkedSnprintf(buffer, bufferSize, "<PING>");
@@ -86,6 +93,48 @@ const char* effectName(EffectType effect) {
     case EffectType::Ambient: return "AMBIENT";
   }
 
-  return "NONE";}
+  return "NONE";
+}
 
-}  // namespace PacketBuilder
+ParseResult parse(char* packetBuffer, Packet &packet) {
+  packet = {};
+
+  if(packetBuffer == nullptr || packetBuffer[0] == '\0'){
+    return ParseResult::InvalidPacket;
+  }
+
+  char* cursor = packetBuffer;
+  while(cursor != nullptr){
+    if(packet.tokenCount >= Config::Esp8266MaxPacketTokens){
+      return ParseResult::InvalidPacket;
+    }
+
+    packet.tokens[packet.tokenCount++] = cursor;
+
+    char* separator = strchr(cursor, Separator);
+    if(separator == nullptr){
+      break;
+    }
+
+    *separator = '\0';
+    cursor = separator + 1;
+  }
+
+  for(uint8_t i = 0; i < packet.tokenCount; ++i){
+    if(packet.tokens[i] == nullptr || packet.tokens[i][0] == '\0'){
+      return ParseResult::InvalidPacket;
+    }
+  }
+
+  return ParseResult::Ok;
+}
+
+bool isAckPacket(const char* packet) {
+  return packet != nullptr && strncmp(packet, "<ACK|", 5) == 0;
+}
+
+bool equals(const char* lhs, const char* rhs) {
+  return strcmp(lhs, rhs) == 0;
+}
+
+}  // namespace PacketCodec
