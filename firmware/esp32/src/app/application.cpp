@@ -9,7 +9,7 @@
 #include "input_service.h"
 #include "navigation_manager.h"
 #include "settings_flow.h"
-#include "system_context.h"
+#include "app_state.h"
 #include "../core/events.h"
 #include "../core/fault_tracker.h"
 #include "../core/logging.h"
