@@ -51,7 +51,6 @@ void runEventTask(FrameContext &context);
 void runUiTask(FrameContext &context);
 void runDiagnosticsTask(FrameContext &context);
 
-void monitorLongPressHome(unsigned long now);
 void flushUiFrame();
 bool flushUiFrame(bool force);
 UiScreens::TimerScreenData timerScreenData(unsigned long now);
@@ -261,16 +260,20 @@ void updateReminderAlarm(unsigned long now){
   }
 }
 
+void updateTimerAlarmBeep(unsigned long now){
+  if(NavigationManager::current()!=STATE_TIMER_ALARM) return;
+  if(TimerFeature::shouldAlarmBeep(now)){
+    BuzzerDriver::beep(200);
+  }
+}
+
 void resetTimerAlarm(bool restoreDuration){
   AppCommands::setLedMode(LED_IDLE);
   TimerFeature::confirmReset();
   NavigationManager::enter(STATE_TIMER_VIEW);
 }
 
-void checkTimerDone(unsigned long now){
-  if(NavigationManager::current()==STATE_TIMER_ALARM) return;
-  TimerFeature::update(now);
-}
+
 
 void handleEvent(const AppEvent &event, unsigned long now){
   EventType ev = event.type;
@@ -716,16 +719,10 @@ void runLightingTask(FrameContext &context){
 }
 
 void runTimerTask(FrameContext &context){
-  const unsigned long now = context.nowMs;
-
-  if(NavigationManager::current()==STATE_TIMER_ALARM && TimerFeature::shouldAlarmBeep(now)){
-    BuzzerDriver::beep(200);
-  }
-  if(NavigationManager::current()==STATE_TIMER_ALARM && TimerFeature::alarmTimedOut(now)){
-    enqueueTimerEvent(EVENT_TIMER_ALARM_TIMEOUT);
-  }
-
+  unsigned long now = context.nowMs;
   TimerFeature::update(now);
+  TimerFeature::updateAlarm(now);
+  updateTimerAlarmBeep(now);
 }
 
 void runReminderCheckTask(FrameContext &context){

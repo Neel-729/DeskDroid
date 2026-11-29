@@ -61,6 +61,15 @@ void update(unsigned long now){
   }
 }
 
+void updateAlarm(unsigned long now){
+  const TimerState &timer = SystemStateStore::current().timer;
+  if(timer.state != TimerStateValue::COMPLETE) return;
+
+  if(now - timer.alarmStartedAtMs > 30000){
+    enqueueTimerEvent(EVENT_TIMER_ALARM_TIMEOUT);
+  }
+}
+
 bool isRunning(){
   return SystemStateStore::current().timer.state == TimerStateValue::RUNNING;
 }
@@ -137,10 +146,7 @@ TimerEditField editField(){
 
 bool shouldAlarmBeep(unsigned long now){
   const TimerState &timer = SystemStateStore::current().timer;
-  if(now - timer.lastAlarmBeepMs <= 1200) return false;
-  // This is a read-only function, so we can't update the state here.
-  // The state will be updated in the application layer.
-  return true;
+  return now - timer.lastAlarmBeepMs > 1200;
 }
 
 bool alarmTimedOut(unsigned long now){

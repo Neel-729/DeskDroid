@@ -16,6 +16,7 @@ void enterPaused(unsigned long now);
 void enterComplete(unsigned long now);
 void confirmReset();
 void update(unsigned long now);
+void updateAlarm(unsigned long now);
 
 bool isRunning();
 bool isPaused();
