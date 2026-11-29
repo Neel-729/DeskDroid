@@ -6,7 +6,7 @@
 #include "application_commands.h"
 #include "hardware_requests.h"
 #include "idle_manager.h"
-#include "input_service.h"
+#include "../drivers/encoder_driver.h"
 #include "navigation_manager.h"
 #include "settings_flow.h"
 #include "app_state.h"
@@ -175,7 +175,7 @@ void initHardware(){
   }
 
   Esp8266Link::begin();
-  InputService::begin();
+  EncoderDriver::begin();
   HardwareRequests::requestBacklight(SystemStateStore::current().lighting.backlightEnabled, CommandSource::SYSTEM);
   HardwareRequests::executePending();
 
@@ -744,8 +744,15 @@ void runNavMonitorTask(FrameContext &context){
 void runInputTask(FrameContext &context){
   (void)context;
   // Process existing encoder input
-  EventType inputEvent=InputService::readEvent();
+  EventType inputEvent=EncoderDriver::readEvent();
   if(inputEvent!=EVENT_NONE){
+    // STAGE 2: Log events received from encoder driver (only when INPUT_DEBUG is enabled)
+    #ifndef INPUT_DEBUG
+    #define INPUT_DEBUG 0
+    #endif
+    #if INPUT_DEBUG
+    Serial.printf("[INPUT] event=%d\n", inputEvent);
+    #endif
     int8_t direction = 0;
     if(inputEvent==EVENT_ROTATE_CW) direction = 1;
     else if(inputEvent==EVENT_ROTATE_CCW) direction = -1;
