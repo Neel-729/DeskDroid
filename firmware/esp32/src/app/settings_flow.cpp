@@ -1,12 +1,12 @@
 #include "settings_flow.h"
 
-#include "application_commands.h"
+#include "application.h"
 #include "idle_manager.h"
-#include "navigation.h"
+#include "navigation_manager.h"
 #include "../core/system_state.h"
 #include "../core/time_service.h"
 #include "../features/clock.h"
-#include "../services/lighting_service.h"
+#include "../features/lighting.h"
 #include "../utils/date_utils.h"
 
 namespace {
@@ -78,8 +78,8 @@ void adjustScheduleTime(int step, uint8_t &hour, uint8_t &minute) {
     if (m > 59) m = 0;
     minute = static_cast<uint8_t>(m);
   }
-  AppCommands::applySettings(deviceSettings);
-  LightingService::refreshSchedule(deviceSettings);
+  Application::applySettings(deviceSettings);
+  LightingFeature::refreshSchedule(deviceSettings);
 }
 
 void adjustTimeValue(int step) {
@@ -117,7 +117,7 @@ void adjustDateValue(int step) {
 template<typename T>
 void adjustToggleSetting(T &setting) {
   setting = !setting;
-  AppCommands::applySettings(deviceSettings);
+  Application::applySettings(deviceSettings);
 }
 
 void adjustLedMode(int step) {
@@ -125,8 +125,8 @@ void adjustLedMode(int step) {
   if (val < 0) val = IDLE_AMBIENT;
   if (val > IDLE_AMBIENT) val = IDLE_OFF;
   deviceSettings.idlePreset = val;
-  AppCommands::applySettings(deviceSettings);
-  AppCommands::setIdlePreset(static_cast<LedIdlePreset>(val));
+  Application::applySettings(deviceSettings);
+  Application::setIdlePreset(static_cast<LedIdlePreset>(val));
 }
 
 void adjustLedBrightness(int step) {
@@ -134,8 +134,8 @@ void adjustLedBrightness(int step) {
   if (val < 0) val = 0;
   if (val > 10) val = 10;
   deviceSettings.ledBrightness = static_cast<uint8_t>(val);
-  AppCommands::applySettings(deviceSettings);
-  AppCommands::setBrightnessLevel(deviceSettings.ledBrightness);
+  Application::applySettings(deviceSettings);
+  Application::setBrightnessLevel(deviceSettings.ledBrightness);
 }
 
 void adjustRelayIndex(int step) {
@@ -166,7 +166,7 @@ DeviceSettings &settings() {
 }
 
 void save() {
-  AppCommands::saveSettings(deviceSettings);
+  Application::saveSettings(deviceSettings);
 }
 
 void rotateMenu(int step) {
@@ -174,7 +174,7 @@ void rotateMenu(int step) {
   if (newIndex < 0) newIndex = SETTINGS_COUNT - 1;
   if (newIndex >= SETTINGS_COUNT) newIndex = 0;
   settingsIndex = static_cast<uint8_t>(newIndex);
-  AppNavigation::markChanged();
+  NavigationManager::markChanged();
 }
 
 void beginEdit() {
@@ -198,14 +198,14 @@ void beginEdit() {
     adjustDay = n.day();
   }
 
-  AppNavigation::enter(STATE_SETTINGS_EDIT);
+  NavigationManager::enter(STATE_SETTINGS_EDIT);
 }
 
 void adjustValue(int step) {
   switch (settingsIndex) {
     case 0:
       adjustToggleSetting(deviceSettings.brightness);
-      LightingService::refreshSchedule(deviceSettings);
+      LightingFeature::refreshSchedule(deviceSettings);
       break;
     case 1:
       adjustLedMode(step);
@@ -218,7 +218,7 @@ void adjustValue(int step) {
       break;
     case 4:
       adjustToggleSetting(deviceSettings.autoLights);
-      LightingService::refreshSchedule(deviceSettings);
+      LightingFeature::refreshSchedule(deviceSettings);
       break;
     case 5:
       adjustScheduleTime(step, deviceSettings.lightsOnHour, deviceSettings.lightsOnMinute);
@@ -245,7 +245,7 @@ void adjustValue(int step) {
       adjustDateValue(step);
       break;
   }
-  AppNavigation::markChanged();
+  NavigationManager::markChanged();
 }
 
 void advanceField() {
@@ -253,10 +253,10 @@ void advanceField() {
     scheduleEditField = (scheduleEditField == SCHEDULE_HOUR) ? SCHEDULE_MINUTE : SCHEDULE_HOUR;
   } else if (settingsIndex == 3) {
     const bool enabled = SystemStateStore::current().relayStates[relayIndex];
-    AppCommands::setRelay(relayIndex + 1, !enabled);
+    Application::setRelay(relayIndex + 1, !enabled);
   } else if (settingsIndex == 7) {
     deviceSettings.idleTimeoutSeconds = IDLE_TIMEOUT_OPTIONS[adjustIdleTimeoutIndex];
-    AppCommands::applySettings(deviceSettings);
+    Application::applySettings(deviceSettings);
     IdleManager::setIdleTimeout(static_cast<IdleManager::IdleTimeout>(deviceSettings.idleTimeoutSeconds));
   } else if (settingsIndex == 11) {
     adjustHourField = !adjustHourField;
@@ -267,7 +267,7 @@ void advanceField() {
   } else {
     adjustValue(1);
   }
-  AppNavigation::markChanged();
+  NavigationManager::markChanged();
 }
 
 void commitEdit(unsigned long now) {
@@ -282,19 +282,19 @@ void commitEdit(unsigned long now) {
   }
 
   save();
-  LightingService::refreshSchedule(deviceSettings);
+  LightingFeature::refreshSchedule(deviceSettings);
   resetEditModes();
-  AppNavigation::enter(STATE_SETTINGS_MENU);
+  NavigationManager::enter(STATE_SETTINGS_MENU);
 }
 
 void leaveMenu() {
   resetEditModes();
-  AppNavigation::enter(STATE_SETTINGS_HOME);
+  NavigationManager::enter(STATE_SETTINGS_HOME);
 }
 
 void exitToClock() {
   resetEditModes();
-  AppNavigation::enter(STATE_CLOCK);
+  NavigationManager::enter(STATE_CLOCK);
 }
 
 bool shouldBlink() {

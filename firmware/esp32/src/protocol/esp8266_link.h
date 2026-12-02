@@ -3,6 +3,7 @@
 #include <Arduino.h>
 
 #include "../core/hardware_types.h"
+#include "../core/events.h"
 
 enum class Esp8266ConnectionState : uint8_t {
   Disconnected,
@@ -67,5 +68,6 @@ void requestFullSync();
 const Esp8266LinkDiagnostics& diagnostics();
 const char* stateName(Esp8266ConnectionState state);
 const char* ledStatusName(LedApplyStatus status);
+void handleStateChange(const AppEvent &event);
 
 }  // namespace Esp8266Link

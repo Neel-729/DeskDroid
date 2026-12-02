@@ -30,7 +30,6 @@ The ESP32 monitor is configured for 115200 baud with the `esp32_exception_decode
 
 ## Build artifacts
 
-PlatformIO generates the ELF and firmware binary under `.pio/build/<environment>/`. The ESP32 partition CSV defines `app0`, `app1`, NVS, OTA data, and SPIFFS partitions, but the repository does not contain an OTA installer.
 
 ## Development notes
 

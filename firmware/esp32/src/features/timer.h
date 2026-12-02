@@ -3,9 +3,11 @@
 #include <Arduino.h>
 
 #include "../core/system_state.h"
+#include "../core/events.h"
 
 namespace TimerFeature {
 void begin();
+void handleEvent(const AppEvent &event, uint32_t nowMs);
 
 void enterEditing();
 void exitEditing();
@@ -14,6 +16,7 @@ void enterPaused(unsigned long now);
 void enterComplete(unsigned long now);
 void confirmReset();
 void update(unsigned long now);
+void updateAlarm(unsigned long now);
 
 bool isRunning();
 bool isPaused();

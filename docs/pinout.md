@@ -14,8 +14,6 @@ This is the compact pin table. [HARDWARE.md](HARDWARE.md) contains interface det
 | 21 | I2C SDA for LCD and DS1307 |
 | 22 | I2C SCL for LCD and DS1307 |
 | 23 | Buzzer output |
-| 32 | TTP229-BSF SCL |
-| 35 | TTP229-BSF SDO input |
 | 13 | Defined for the unused ESP32 NeoPixel driver; not used by the live application |
 
 ## ESP8266 output processor

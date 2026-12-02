@@ -109,6 +109,10 @@ void update(bool lightsAllowed){
           pixels.fill(pixels.Color(r, g, b));
           break;
         }
+        case IDLE_AMBIENT:
+        default:
+          pixels.fill(pixels.Color(30,0,20));
+          break;
       }
       break;
 

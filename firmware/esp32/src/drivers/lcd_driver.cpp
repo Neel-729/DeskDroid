@@ -30,27 +30,7 @@ uint32_t timedSetCursor(uint8_t col, uint8_t row){
   return runtimeUs;
 }
 
-uint32_t timedPrint(const char* text){
-  const uint32_t startUs = micros();
-  lcd.print(text);
-  const uint32_t runtimeUs = micros() - startUs;
-  lcdTimingStats.printUs += runtimeUs;
-  lcdTimingStats.printCount++;
-  lcdTimingStats.lastFramePrintOps++;
-  updateMax(lcdTimingStats.maxPrintUs, runtimeUs);
-  return runtimeUs;
-}
 
-uint32_t timedWrite(uint8_t value){
-  const uint32_t startUs = micros();
-  lcd.write(value);
-  const uint32_t runtimeUs = micros() - startUs;
-  lcdTimingStats.writeUs += runtimeUs;
-  lcdTimingStats.writeCount++;
-  lcdTimingStats.lastFrameWriteOps++;
-  updateMax(lcdTimingStats.maxWriteUs, runtimeUs);
-  return runtimeUs;
-}
 
 uint32_t timedClear(){
   const uint32_t startUs = micros();

@@ -15,6 +15,12 @@ uint8_t adjustedFieldValue(uint8_t value, int step, uint8_t maxValue){
 
 namespace TimerFeature {
 
+void handleEvent(const AppEvent &event, uint32_t nowMs){
+  if(event.type == EVENT_TIMER_DONE){
+    SystemStateStore::enterTimerComplete(nowMs);
+  }
+}
+
 void begin(){
   const TimerState &timer = SystemStateStore::current().timer;
   SystemStateStore::setTimerClockFields(timer.hours, timer.minutes, timer.seconds);
@@ -52,6 +58,15 @@ void update(unsigned long now){
     enqueueTimerEvent(EVENT_TIMER_DONE);
   } else {
     SystemStateStore::updateTimer(now);
+  }
+}
+
+void updateAlarm(unsigned long now){
+  const TimerState &timer = SystemStateStore::current().timer;
+  if(timer.state != TimerStateValue::COMPLETE) return;
+
+  if(now - timer.alarmStartedAtMs > 30000){
+    enqueueTimerEvent(EVENT_TIMER_ALARM_TIMEOUT);
   }
 }
 
@@ -131,10 +146,7 @@ TimerEditField editField(){
 
 bool shouldAlarmBeep(unsigned long now){
   const TimerState &timer = SystemStateStore::current().timer;
-  if(now - timer.lastAlarmBeepMs <= 1200) return false;
-  // This is a read-only function, so we can't update the state here.
-  // The state will be updated in the application layer.
-  return true;
+  return now - timer.lastAlarmBeepMs > 1200;
 }
 
 bool alarmTimedOut(unsigned long now){

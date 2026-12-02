@@ -3,8 +3,8 @@
 #include <Arduino.h>
 
 #include "config.h"
-#include "packet_dispatcher.h"
-#include "packet_parser.h"
+
+class PacketDispatcher;
 
 class CommandQueue {
  public:
@@ -24,7 +24,6 @@ class CommandQueue {
   };
 
   PacketDispatcher& dispatcher_;
-  PacketParser parser_;
   QueuedCommand queue_[Config::CommandQueueSize];
   uint8_t head_ = 0;
   uint8_t tail_ = 0;

@@ -8,7 +8,6 @@ The ESP32 PlatformIO environment targets `esp32doit-devkit-v1`; the ESP8266 envi
 - A 16x2 LCD at I2C address `0x27` on the same bus. The driver configures SDA GPIO21, SCL GPIO22, 400 kHz, and a 50 ms Wire timeout.
 - A quadrature rotary encoder on GPIO19 (CLK), GPIO18 (DT), and GPIO5 (switch). The inputs use internal pull-ups; the switch is considered pressed when low.
 - A buzzer on ESP32 GPIO23. The driver drives it high for a requested pulse and turns it off from the 5 ms scheduler task.
-- A TTP229-BSF touch controller on GPIO32 (SCL) and GPIO35 (SDO). The live code clocks 16 bits, assumes active-low keys, and logs transitions as `[MACRO] KEY n PRESSED/RELEASED`; it does not enqueue application events.
 - A 100-pixel NeoPixel strip on ESP8266 GPIO2. The ESP8266 uses `NEO_GRB + NEO_KHZ800` and renders at a 10 ms frame interval.
 - Four active-low relay outputs on ESP8266 GPIO5, GPIO4, GPIO14, and GPIO12.
 

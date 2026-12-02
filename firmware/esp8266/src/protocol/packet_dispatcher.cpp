@@ -1,6 +1,5 @@
 #include "packet_dispatcher.h"
 
-#include "protocol_responses.h"
 #include "../utils/logger.h"
 
 #include <string.h>

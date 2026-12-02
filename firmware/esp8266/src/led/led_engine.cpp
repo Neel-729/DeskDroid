@@ -13,14 +13,26 @@ LedEngine::LedEngine(StateCache& state)
 void LedEngine::begin() {
   pixels_.begin();
   pixels_.setBrightness(state_.brightness());
-  pixels_.clear();
-  pixels_.show();
-  frameScheduler_.begin(Config::LedFrameIntervalMs);
+  frameIntervalMs_ = Config::LedFrameIntervalMs;
+  lastFrameMs_ = millis();
+  frameCount_ = 0;
   effectStartedMs_ = millis();
+  applyState();
+}
+
+bool LedEngine::shouldRender() {
+  const uint32_t now = millis();
+  if (now - lastFrameMs_ < frameIntervalMs_) {
+    return false;
+  }
+
+  lastFrameMs_ = now;
+  ++frameCount_;
+  return true;
 }
 
 void LedEngine::update() {
-  if (activeEffect_ == nullptr || !frameScheduler_.shouldRender()) {
+  if (activeEffect_ == nullptr || !shouldRender()) {
     return;
   }
 

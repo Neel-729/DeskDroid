@@ -2,7 +2,7 @@
 
 #include <Arduino.h>
 
-#include "../protocol/packet_parser.h"
+#include "../protocol/protocol.h"
 #include "state_cache.h"
 
 enum class SyncParseResult : uint8_t {
@@ -21,4 +21,3 @@ class StateSync {
   bool parseEffect(const char* value, LedEffect& effect) const;
   bool equals(const char* lhs, const char* rhs) const;
 };
-

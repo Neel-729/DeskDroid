@@ -1,154 +1,203 @@
 #include "navigation_manager.h"
 
-#include "navigation_stack.h"
+#include "idle_manager.h"
 #include "../core/logging.h"
 
 namespace {
 
-// Long press detection state
-enum class LongPressState : uint8_t {
-  Idle,
-  Monitoring,      // Button held, monitoring duration
-  FeedbackActive,  // Visual feedback shown (~500ms)
-  Triggered,       // Long press reached threshold
+constexpr uint8_t MAX_STACK_DEPTH = 8;
+AppState stack[MAX_STACK_DEPTH] = {};
+uint8_t currentStackDepth = 0;
+
+AppState nextState = STATE_CLOCK;
+bool transitionPending = false;
+AppState reminderResumeState = STATE_CLOCK;
+bool stateChanged = true;
+
+const AppState MAIN_STATES[] = {
+  STATE_CLOCK,
+  STATE_TIMER_VIEW,
+  STATE_STOPWATCH,
+  STATE_REMINDER_HOME,
+  STATE_SETTINGS_HOME
 };
 
-LongPressState longPressState = LongPressState::Idle;
-unsigned long longPressStartMs = 0;
-unsigned long longPressDuration = 1000;      // 1000ms default
-unsigned long visualFeedbackThreshold = 500; // 500ms
-AppState homeScreen = STATE_CLOCK;
+const uint8_t MAIN_STATE_COUNT = sizeof(MAIN_STATES) / sizeof(MAIN_STATES[0]);
 
-}  // namespace
+int mainStateIndex(AppState state){
+  for(uint8_t i=0;i<MAIN_STATE_COUNT;i++){
+    if(MAIN_STATES[i] == state) return i;
+  }
+  return 0;
+}
+
+bool isMainState(AppState state) {
+    for (uint8_t i = 0; i < MAIN_STATE_COUNT; i++) {
+        if (MAIN_STATES[i] == state) return true;
+    }
+    return false;
+}
+
+}
 
 namespace NavigationManager {
 
 void begin() {
-  NavigationStack::begin();
-  longPressState = LongPressState::Idle;
-  longPressStartMs = 0;
-  LOG_INFO(LogTag::APP, "[NAV-MGR] Navigation manager initialized");
+  stack[0] = STATE_CLOCK;
+  currentStackDepth = 1;
+  LOG_INFO(LogTag::APP, "[NAV] Stack initialized with HOME");
 }
 
-bool update(unsigned long now) {
-  // Check for long press timeout and trigger if needed
-  if (longPressState == LongPressState::Monitoring ||
-      longPressState == LongPressState::FeedbackActive) {
-    
-    unsigned long elapsedMs = now - longPressStartMs;
-    
-    // Transition to feedback when threshold reached
-    if (longPressState == LongPressState::Monitoring &&
-        elapsedMs >= visualFeedbackThreshold) {
-      longPressState = LongPressState::FeedbackActive;
-      LOG_INFO(LogTag::APP, "[NAV-MGR] Visual feedback should be shown");
-    }
-    
-    // Trigger long press when duration reached
-    if (elapsedMs >= longPressDuration) {
-      longPressState = LongPressState::Triggered;
-      LOG_INFO(LogTag::APP, "[NAV-MGR] Long press detected!");
-      goHome();
-      return true;
-    }
+AppState current(){
+  if (currentStackDepth == 0) {
+    LOG_WARN(LogTag::APP, "[NAV] Stack empty!");
+    return STATE_CLOCK;
+  }
+  return stack[currentStackDepth - 1];
+}
+
+AppState resumeAfterReminder(){
+  return reminderResumeState;
+}
+
+void enter(AppState newState){
+  if(current() != newState){
+    nextState = newState;
+    transitionPending = true;
+  }
+}
+
+void setResumeAfterReminder(AppState state){
+  reminderResumeState = state;
+}
+
+void rotateMainState(int step){
+  int idx = mainStateIndex(current()) + step;
+  if(idx < 0) idx = MAIN_STATE_COUNT - 1;
+  if(idx >= MAIN_STATE_COUNT) idx = 0;
+  nextState = MAIN_STATES[idx];
+  transitionPending = true;
+}
+
+bool hasStateChanged(){
+  return stateChanged;
+}
+
+void clearStateChanged(){
+  stateChanged = false;
+}
+
+void markChanged(){
+  stateChanged = true;
+}
+
+bool push(AppState state) {
+  if (currentStackDepth >= MAX_STACK_DEPTH) {
+    Serial.printf("[NAV ERROR] stack full depth=%d state=%d\n", currentStackDepth, (int)state);
+    LOG_WARN(LogTag::APP, "[NAV] Stack full, cannot push state");
+    return false;
   }
   
-  return false;
-}
-
-void enter(AppState state) {
-  // Cancel long press when transitioning screens
-  longPressState = LongPressState::Idle;
-  longPressStartMs = 0;
+  Serial.printf("[NAV PUSH] state=%d depth_before=%d\n", (int)state, currentStackDepth);
   
-  // Push new state onto stack
-  NavigationStack::push(state);
-  LOG_INFO(LogTag::APP, "[NAV-MGR] Entered state %d", (int)state);
-}
-
-void back() {
-  // Cancel long press
-  longPressState = LongPressState::Idle;
-  longPressStartMs = 0;
-  
-  // Pop stack to return to previous screen
-  if (!NavigationStack::pop()) {
-    LOG_INFO(LogTag::APP, "[NAV-MGR] Already at home, back is no-op");
-    return;
+  if (currentStackDepth > 0 && stack[currentStackDepth - 1] == state) {
+    return true;
   }
   
-  LOG_INFO(LogTag::APP, "[NAV-MGR] Back pressed");
+  stack[currentStackDepth] = state;
+  currentStackDepth++;
+  LOG_INFO(LogTag::APP, "[NAV] Push state, depth now %d", currentStackDepth);
+  return true;
 }
 
-void goHome() {
-  // Reset stack to home only
-  NavigationStack::reset();
-  longPressState = LongPressState::Idle;
-  longPressStartMs = 0;
-  LOG_INFO(LogTag::APP, "[NAV-MGR] Go home triggered");
+bool pop() {
+  if (currentStackDepth <= 1) {
+    LOG_INFO(LogTag::APP, "[NAV] At HOME, cannot pop");
+    return false;
+  }
+  
+  Serial.printf("[NAV POP] depth_before=%d\n", currentStackDepth);
+  
+  currentStackDepth--;
+  LOG_INFO(LogTag::APP, "[NAV] Pop state, depth now %d", currentStackDepth);
+  return true;
 }
 
-bool isAtHome() {
-  return NavigationStack::isAtHome();
-}
-
-AppState current() {
-  return NavigationStack::peek();
+AppState peek() {
+  return current();
 }
 
 AppState previous() {
-  return NavigationStack::previous();
+  if (currentStackDepth < 2) {
+    return STATE_CLOCK;
+  }
+  return stack[currentStackDepth - 2];
+}
+
+bool isAtHome() {
+  return peek() == STATE_CLOCK;
 }
 
 uint8_t stackDepth() {
-  return NavigationStack::depth();
-}
-
-bool isLongPressInProgress() {
-  return longPressState != LongPressState::Idle;
-}
-
-unsigned long longPressElapsedMs() {
-  if (longPressState == LongPressState::Idle) {
-    return 0;
-  }
-  // Return elapsed time (caller is responsible for getting current time)
-  return 0;  // Caller should track this themselves
+  return currentStackDepth;
 }
 
 void reset() {
-  NavigationStack::reset();
-  longPressState = LongPressState::Idle;
-  longPressStartMs = 0;
-  LOG_INFO(LogTag::APP, "[NAV-MGR] Navigation reset");
+  stack[0] = STATE_CLOCK;
+  currentStackDepth = 1;
+  LOG_INFO(LogTag::APP, "[NAV] Stack reset to HOME");
 }
 
-void setHomeScreen(AppState homeState) {
-  homeScreen = homeState;
-  LOG_INFO(LogTag::APP, "[NAV-MGR] Home screen set to %d", (int)homeState);
+void replace(AppState state) {
+  if (currentStackDepth == 0) {
+    push(state);
+    return;
+  }
+  stack[currentStackDepth - 1] = state;
+  LOG_INFO(LogTag::APP, "[NAV] Replaced top of stack, depth %d", currentStackDepth);
 }
 
-void setLongPressDuration(unsigned long durationMs) {
-  longPressDuration = durationMs;
-  LOG_INFO(LogTag::APP, "[NAV-MGR] Long press duration set to %ldms", durationMs);
+void commit(){
+    if (!transitionPending) return;
+
+    Serial.printf("[NAV COMMIT] current=%d next=%d previous=%d depth=%d\n",
+        (int)current(),
+        (int)nextState,
+        (int)previous(),
+        stackDepth());
+
+    if (isMainState(nextState) && isMainState(current())) {
+        replace(nextState);
+    } else if (nextState == previous()) {
+        pop();
+    } else if (nextState == peek()) {
+        pop();
+    } else {
+        push(nextState);
+    }
+
+    if (isAtHome()) {
+        IdleManager::setActive(false);
+    } else {
+        IdleManager::setActive(true);
+    }
+
+    transitionPending = false;
+    stateChanged = true;
 }
 
-void setVisualFeedbackThreshold(unsigned long thresholdMs) {
-  visualFeedbackThreshold = thresholdMs;
-  LOG_INFO(LogTag::APP, "[NAV-MGR] Visual feedback threshold set to %ldms", thresholdMs);
+void back(){
+  if(!isAtHome()){
+    nextState = peek(); 
+    transitionPending = true;
+  }
 }
 
-bool shouldShowVisualFeedback() {
-  return longPressState == LongPressState::FeedbackActive;
+void goHome(){
+  reset();
+  IdleManager::setActive(false);
+  stateChanged = true;
+  LOG_INFO(LogTag::APP, "[NAV] Going home");
 }
 
-void debugPrint() {
-  Serial.printf("[NAV-MGR] Navigation Manager State:\n");
-  Serial.printf("  Home Screen: %d\n", (int)homeScreen);
-  Serial.printf("  Current: %d\n", (int)current());
-  Serial.printf("  Stack Depth: %d\n", stackDepth());
-  Serial.printf("  Long Press State: %d\n", (int)longPressState);
-  NavigationStack::debugPrint();
 }
-
-}  // namespace NavigationManager

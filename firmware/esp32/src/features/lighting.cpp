@@ -1,5 +1,7 @@
 #include "lighting.h"
 
+#include "../app/hardware_requests.h"
+#include "../core/system_state.h"
 #include "../core/time_service.h"
 
 namespace {
@@ -32,6 +34,8 @@ void begin(const DeviceSettings &settings){
 
 void refreshSchedule(const DeviceSettings &settings){
   lightScheduleAllowsOutput = !settings.autoLights || isWithinLightSchedule(settings, TimeService::now());
+  SystemStateStore::setLightingScheduleAllowed(lightScheduleAllowsOutput);
+  SystemStateStore::setBacklightEnabled(settings.brightness && lightScheduleAllowsOutput);
 }
 
 void refresh(const DeviceSettings &settings){
@@ -52,6 +56,14 @@ bool allowsOutput(){
 
 bool backlightEnabled(const DeviceSettings &settings){
   return settings.brightness && lightScheduleAllowsOutput;
+}
+
+void handleEvent(const AppEvent &event){
+  if(event.type != EVENT_STATE_CHANGED) return;
+  if((event.payload.state.changeMask & static_cast<uint16_t>(StateChange::Lighting)) == 0) return;
+
+  const LightingState &lighting = SystemStateStore::current().lighting;
+  HardwareRequests::requestBacklight(lighting.backlightEnabled, CommandSource::LIGHTING);
 }
 
 }
