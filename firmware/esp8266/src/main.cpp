@@ -7,13 +7,11 @@
 #include "relay/relay_manager.h"
 #include "system/runtime.h"
 #include "state/state_cache.h"
-#include "system/heartbeat.h"
 #include "system/watchdog.h"
 
 StateCache stateCache;
 RelayManager relayManager(stateCache);
 LedEngine ledEngine(stateCache);
-Heartbeat heartbeat;
 Runtime runtime(Serial);
 Watchdog watchdog;
 PacketDispatcher packetDispatcher(Serial, stateCache, relayManager, ledEngine, runtime);
@@ -28,7 +26,6 @@ void setup() {
   protocol.begin();
   commandQueue.begin();
   ledEngine.begin();
-  heartbeat.begin();
   runtime.begin();
   watchdog.begin(runtime, protocol, commandQueue, Serial);
 
@@ -38,7 +35,6 @@ void setup() {
 
 void loop() {
   protocol.update();
-  heartbeat.update();
   commandQueue.update();
   relayManager.update();
   ledEngine.update();

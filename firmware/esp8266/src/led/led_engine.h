@@ -4,7 +4,6 @@
 #include <Adafruit_NeoPixel.h>
 
 #include "config.h"
-#include "animation_runtime.h"
 #include "led_effects.h"
 #include "../state/state_cache.h"
 
@@ -41,10 +40,10 @@ class LedEngine {
  private:
   Effect* selectEffect(LedEffect effect);
   void copyText(char* destination, size_t destinationSize, const char* source);
+  bool shouldRender();
 
   StateCache& state_;
   Adafruit_NeoPixel pixels_;
-  AnimationRuntime frameScheduler_;
   SolidColorEffect solidEffect_;
   BreathingEffect breathingEffect_;
   RainbowEffect rainbowEffect_;
@@ -54,4 +53,7 @@ class LedEngine {
   uint8_t speed_ = 5;
   uint32_t effectStartedMs_ = 0;
   LedEngineDiagnostics diagnostics_;
+  uint16_t frameIntervalMs_ = 16;
+  uint32_t lastFrameMs_ = 0;
+  uint32_t frameCount_ = 0;
 };

@@ -9,9 +9,20 @@ void Runtime::begin() {
   const uint32_t now = millis();
   bootMs_ = now;
   lastHeartbeatMs_ = now;
+  lastSentBeatMs_ = now;
   stateChangedAtMs_ = now;
   recoveryCount_ = 0;
   state_ = RuntimeState::Booting;
+}
+
+bool Runtime::shouldSendHeartbeat() {
+  const uint32_t now = millis();
+  if (now - lastSentBeatMs_ < Config::HeartbeatIntervalMs) {
+    return false;
+  }
+
+  lastSentBeatMs_ = now;
+  return true;
 }
 
 void Runtime::update() {
