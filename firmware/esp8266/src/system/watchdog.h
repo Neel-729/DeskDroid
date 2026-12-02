@@ -2,7 +2,7 @@
 
 #include <Arduino.h>
 
-#include "../protocol/protocol_errors.h"
+#include "../protocol/protocol.h"
 
 class CommandQueue;
 class Protocol;

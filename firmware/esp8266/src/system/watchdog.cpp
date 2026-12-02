@@ -4,7 +4,6 @@
 #include "runtime.h"
 #include "../protocol/command_queue.h"
 #include "../protocol/protocol.h"
-#include "../protocol/protocol_responses.h"
 
 namespace {
 constexpr uint32_t WatchdogCheckIntervalMs = 500;

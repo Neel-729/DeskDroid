@@ -3,13 +3,14 @@
 #include <Arduino.h>
 
 #include "config.h"
-#include "packet_parser.h"
-#include "protocol_errors.h"
+#include "protocol.h"
 #include "../led/led_engine.h"
 #include "../relay/relay_manager.h"
 #include "../state/state_cache.h"
 #include "../state/state_sync.h"
 #include "../system/runtime.h"
+
+class Stream;
 
 class PacketDispatcher {
  public:

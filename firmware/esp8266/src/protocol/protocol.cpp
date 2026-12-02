@@ -1,11 +1,86 @@
 #include "protocol.h"
 
+#include "command_queue.h"
+
 #include <string.h>
 
 namespace {
 constexpr char PacketStart = '<';
 constexpr char PacketEnd = '>';
+constexpr char Separator = '|';
 }  // namespace
+
+namespace ProtocolResponse {
+
+void sendAck(Stream& stream, const char* command) {
+  stream.print(F("<ACK|"));
+  stream.print(command);
+  stream.println(F(">"));
+}
+
+void sendError(Stream& stream, ProtocolError error) {
+  stream.print(F("<ERR|"));
+  stream.print(errorText(error));
+  stream.println(F(">"));
+}
+
+const __FlashStringHelper* errorText(ProtocolError error) {
+  switch (error) {
+    case ProtocolError::InvalidPacket:
+      return F("INVALID_PACKET");
+    case ProtocolError::PacketTooLong:
+      return F("PACKET_TOO_LONG");
+    case ProtocolError::QueueFull:
+      return F("QUEUE_FULL");
+    case ProtocolError::UnknownCommand:
+      return F("UNKNOWN_COMMAND");
+    case ProtocolError::InvalidArgument:
+      return F("INVALID_ARGUMENT");
+    case ProtocolError::InvalidSync:
+      return F("INVALID_SYNC");
+    case ProtocolError::SyncTimeout:
+      return F("SYNC_TIMEOUT");
+    case ProtocolError::RuntimeStalled:
+      return F("RUNTIME_STALLED");
+  }
+
+  return F("UNKNOWN_ERROR");
+}
+
+}  // namespace ProtocolResponse
+
+ParseResult parsePacket(char* packetBuffer, Packet& packet) {
+  packet = {};
+
+  if (packetBuffer == nullptr || packetBuffer[0] == '\0') {
+    return ParseResult::InvalidPacket;
+  }
+
+  char* cursor = packetBuffer;
+  while (cursor != nullptr) {
+    if (packet.tokenCount >= Packet::MaxTokens) {
+      return ParseResult::InvalidPacket;
+    }
+
+    packet.tokens[packet.tokenCount++] = cursor;
+
+    char* separator = strchr(cursor, Separator);
+    if (separator == nullptr) {
+      break;
+    }
+
+    *separator = '\0';
+    cursor = separator + 1;
+  }
+
+  for (uint8_t i = 0; i < packet.tokenCount; ++i) {
+    if (packet.tokens[i] == nullptr || packet.tokens[i][0] == '\0') {
+      return ParseResult::InvalidPacket;
+    }
+  }
+
+  return ParseResult::Ok;
+}
 
 Protocol::Protocol(Stream& stream, CommandQueue& commandQueue)
     : stream_(stream), commandQueue_(commandQueue) {}
@@ -79,7 +154,7 @@ void Protocol::processPacket() {
   validationBuffer[Config::MaxPacketSize] = '\0';
 
   Packet packet;
-  const ParseResult result = parser_.parse(validationBuffer, packet);
+  const ParseResult result = parsePacket(validationBuffer, packet);
   if (result != ParseResult::Ok) {
     resetPacket();
     commandQueue_.clear();

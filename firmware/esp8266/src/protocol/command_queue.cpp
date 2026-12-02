@@ -1,5 +1,8 @@
 #include "command_queue.h"
 
+#include "protocol.h"
+#include "packet_dispatcher.h"
+
 #include <string.h>
 
 CommandQueue::CommandQueue(PacketDispatcher& dispatcher) : dispatcher_(dispatcher) {}
@@ -25,7 +28,7 @@ void CommandQueue::update() {
 
   while (size_ > 0 && processed < Config::MaxCommandsPerUpdate) {
     Packet packet;
-    const ParseResult result = parser_.parse(queue_[head_].payload, packet);
+    const ParseResult result = parsePacket(queue_[head_].payload, packet);
     if (result == ParseResult::Ok) {
       dispatcher_.dispatch(packet);
     } else {
