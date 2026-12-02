@@ -31,7 +31,6 @@ Because behavior is hardware-dependent, verify at least:
 1. ESP32 boots, shows the version/boot animation, and displays the clock.
 2. A missing/unrunning DS1307 produces `RTC ERROR` or is adjusted to the compile timestamp as implemented.
 3. Encoder rotation, click, double-click, and 1000 ms hold produce the expected UI transitions described in [USER_INTERFACE.md](USER_INTERFACE.md).
-4. TTP229 key transitions appear in the ESP32 monitor; no application action should be expected from them yet.
 5. ESP8266 emits `<BOOT_READY>`, accepts a relay `FULL_SYNC`, and returns `<SYNC_OK>`.
 6. Relay outputs are inactive at ESP8266 initialization and then follow the synchronized state.
 7. LED state changes receive `ACK_SUCCESS`; unplug/reconnect tests exercise bounded retry/recovery behavior.

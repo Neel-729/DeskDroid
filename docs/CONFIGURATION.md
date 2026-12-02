@@ -8,7 +8,6 @@
 - `firmware/esp32/include/config.h`: NeoPixel count, UART packet limits, heartbeat/sync/recovery timing, and UART monitor flags.
 - `firmware/esp32/include/pins.h`: GPIO assignments.
 - `firmware/esp32/include/version.h`: firmware `2.8.1`, hardware revision `1.0`, and protocol version `1`.
-- `firmware/esp32/partitions.csv`: an OTA-capable partition layout is present, but no OTA code or upload workflow is implemented.
 
 The default build flags disable control and fault logging, while UART monitoring is enabled in normal mode (`DESKDROID_UART_MONITOR_ENABLED=1`, `DESKDROID_UART_MONITOR_MODE=0`).
 

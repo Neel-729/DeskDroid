@@ -39,4 +39,3 @@ Rotation selects entries or changes a value. Click enters a menu/edit level or a
 
 ## Important input limitation
 
-The TTP229-BSF scanner is polled every 10 ms, but its key transitions are only printed to Serial. They do not currently drive settings, macros, or other application actions.

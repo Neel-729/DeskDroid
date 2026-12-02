@@ -6,15 +6,14 @@ This repository contains the current firmware projects plus older source snapsho
 
 ## Current implementation
 
-- ESP32 controller firmware version `2.8.1`.
+- ESP32 controller firmware version `3.0.0`.
 - ESP8266 output firmware version `0.1.0`.
-- 16x2 I2C LCD UI, DS1307 clock, rotary encoder, buzzer, and TTP229-BSF transition logging.
+- 16x2 I2C LCD UI, DS1307 clock, rotary encoder, and buzzer.
 - Clock with rotating motivational quotes, countdown timer, stopwatch, and five stored reminders.
 - Settings for backlight, LED preset/brightness, relay selection, light schedule, auto-return timeout, buzzer, quotes, time format, time, date, and firmware display.
 - ESP32-to-ESP8266 ASCII UART protocol with heartbeat, relay synchronization, separate LED-state acknowledgments, retries, and recovery.
 - ESP8266 NeoPixel effects: off, solid, breathing, rainbow, and ambient; relay outputs are active low.
 
-The TTP229 input is currently read and logged as key press/release transitions. It is not connected to application actions in the live firmware.
 
 ## Architecture
 
@@ -74,8 +73,8 @@ Deployment is a local USB upload of each firmware image. No OTA, release packagi
 ## Repository map
 
 ```text
-firmware/esp32/       ESP32 PlatformIO project
-firmware/esp8266/     ESP8266 PlatformIO project
+firmware/esp32/       ESP32 PlatformIO project (59 source files)
+firmware/esp8266/     ESP8266 PlatformIO project (25 source files)
 hardware/              Wiring and reserved hardware directories
 docs/                  Current engineering documentation
 DeskDroidArchives/    Historical firmware snapshots and changelogs

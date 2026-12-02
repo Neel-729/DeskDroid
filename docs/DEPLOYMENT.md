@@ -23,4 +23,3 @@ Open both 115200-baud monitors. Expected link milestones are ESP8266 `<BOOT_READ
 
 ## Not implemented
 
-The ESP32 partition table contains OTA slots, but there is no download, signature/checksum validation, boot selection, rollback, release artifact, or remote deployment implementation in the repository. Do not describe the project as OTA-enabled.
